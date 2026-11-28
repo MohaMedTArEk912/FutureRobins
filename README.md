@@ -1,97 +1,195 @@
 # Future Robins
 
-Future Robins is a learning and assessment app for students, teachers, and learning communities. It combines structured quizzes and exams with guided skill tracks, classroom tools, social competition, and progress rewards. Learners can practice independently, join a teacher-led class, or challenge other players; educators can organize learning material and follow student progress.
+Future Robins is an end-to-end learning platform for students, teachers, and education teams. It brings curriculum design, interactive lessons, quizzes and exams, live classrooms, social learning, competitions, rewards, and progress intelligence into one application.
 
-## The story
+[Try the Future Robins live demo](https://futurerobins.vercel.app/demo)
 
-Learning often gets split between static course material, disconnected tests, and progress reports that arrive too late to help. Future Robins brings those pieces into one place. A learner starts with a subject or skill track, works through quizzes and challenges, reviews results, and sees progress build over time through experience points, levels, streaks, badges, and leaderboard standing. Teachers can organize classes, assign work, and use the same activity and progress data to guide the next lesson. Live classrooms and head-to-head games add a shared, real-time way to practice.
+Learners can move through structured learning roads, practise independently, join a teacher-led class, compete in live or asynchronous challenges, and understand what to improve next. Teachers can run classes from curriculum planning through delivery and homework review. Administrators can manage the people, content, access, engagement systems, and analytics that support the whole platform.
 
-The goal is to make assessment part of the learning journey: practice, understand the result, identify what to work on next, and keep going.
+## Platform at a glance
 
-## Features
-
-### Learning and assessment
-
-- Browse available quizzes and subjects from the dashboard.
-- Take quizzes and exams with timed or untimed settings, shuffled questions, passing scores, and optional immediate feedback.
-- Use several question formats: multiple choice, short text answers, code-output questions, ordering, matching, compiler questions, and Blockly-style block questions.
-- Work through question pools that select a smaller, non-repeating set of questions for each attempt.
-- Review completed attempts and results, including answers, scores, and explanations where provided.
-- Render mathematical notation in learning content.
-- Follow skill tracks made up of modules and submodules, with track and module progress.
-
-### Teacher and classroom tools
-
-- Create and manage classes, invite learners, and organize students into a shared learning space.
-- Assign quizzes, homework, and exams, then view class activity and performance data.
-- Use teacher tools for quiz revision and AI-assisted learning content workflows.
-- Host live classroom quiz sessions. Participants can join a room using its PIN or invite link, and answer as the host runs the session.
-- Review learner attempts and, where enabled, inspect exam integrity telemetry.
-
-### Games, community, and motivation
-
-- Earn experience points, levels, coins, streaks, and achievement badges through platform activity.
-- Compare progress on leaderboards and build a learner profile.
-- Take daily challenges, spend coins in the shop, and use supported power-ups.
-- Join tournaments and asynchronous challenges, or play real-time versus quiz games.
-- Connect with other learners through friends, direct chat, clans, and notifications.
-- Use the platform's arcade activities for an additional way to earn progress.
-
-### Content creation and insights
-
-- Generate or refine quizzes and learning material with the AI tools when a Groq API key is configured.
-- Import and export supported quiz, track, tournament, and badge data using the JSON templates in [`client/public/samples`](client/public/samples).
-- Use presentations and teaching tools to connect lesson material with quizzes and class activity.
-- View learner analytics and staff-facing quiz, attempt, and class insights.
-- Export supported result reports as PDF or CSV from the relevant views.
-
-### Exams and accessibility
-
-- Configure exams with optional fullscreen requirements, clipboard restrictions, and tab-switch limits.
-- Record supported focus, tab-switch, and copy/paste events as attempt telemetry for review.
-- Use keyboard navigation and responsive layouts in supported quiz flows.
-- Install the frontend as a Progressive Web App where the browser supports it. Some client state can use local storage; the app still relies on the API for shared accounts, quizzes, classes, and saved results.
-
-## Application areas
-
-| Area | Route |
+| Audience | What Future Robins provides |
 | --- | --- |
-| Dashboard and quiz browsing | `/` or `/quizzes` |
-| Sign in / create account | `/login` / `/register` |
-| Skill tracks | `/tracks` |
-| Leaderboard | `/leaderboard` |
-| Tournaments | `/tournaments` |
-| Live classroom | `/live-arena` or `/classroom` |
-| Profile | `/profile` |
-| Daily challenge | `/daily` |
-| Social and clans | `/social` / `/clans` |
-| Analytics | `/analytics` |
-| Shop | `/shop` |
-| Administration | `/admin` |
-| AI JSON Studio | `/json-studio` (staff access) |
+| Learners | Learning roads, quizzes, exams, question pools, live sessions, daily challenges, tournaments, versus games, results, AI help, rewards, profiles, and progress tracking |
+| Teachers | A teaching command center, class and curriculum management, interactive presentation boards, homework workflows, live quiz hosting, AI teaching tools, and class analytics |
+| Administrators | User and role management, quiz and road authoring, presentations, badges, daily challenges, tournaments, reviews, track access, cohort analytics, question diagnostics, and proctoring oversight |
+| Learning communities | Classes, invitations, announcements, class chat, direct social features, leaderboards, shared challenges, notifications, and public profiles |
 
-Some routes require a signed-in account; administrative and staff tools require the appropriate role.
+The platform is organized around a continuous learning loop:
+
+```text
+Create content -> Teach or practise -> Assess -> Review results
+       ^                                      |
+       |-------- Progress, insight, rewards <-|
+```
+
+## What is in the platform
+
+### Structured learning
+
+- Learning roads and skill tracks made of modules, lessons, prerequisites, resources, quizzes, projects, milestones, and exams.
+- Granular progress at track, module, and submodule level.
+- Track access requests and administrator-managed unlocks.
+- Class curricula that connect a teacher, a learner group, a learning road, lesson sessions, presentations, and homework.
+- Quiz collections that organize the question bank by subject.
+- Importable road, quiz, presentation, tournament, and badge data for repeatable content creation. Ready-made JSON examples live in [`client/public/samples`](client/public/samples).
+
+### Quizzes, exams, and coding assessment
+
+- Timed or untimed quizzes with passing scores, rewards, shuffled questions, and shuffled answers.
+- Regular quizzes, formal exams, and question pools that deliver non-repeating batches across attempts.
+- Multiple-choice, short-text, code-output, ordering, matching, compiler, and Blockly-style questions.
+- Images, audio, video, code snippets, mathematical notation, explanations, and immediate-review mode.
+- Remote code execution through a Judge0-compatible service, including visible and hidden test cases.
+- Attempt history, detailed answers, staff review queues, feedback, result email, and PDF/CSV export in supported views.
+- Exam controls for fullscreen, clipboard restrictions, tab-switch limits, and integrity telemetry.
+
+### Teacher workspace and classroom delivery
+
+- A teacher command center for classes, sessions, tracks, quiz banks, presentations, analytics, and AI tools.
+- Invite-code class enrollment, membership management, announcements, pinned updates, and class chat.
+- Curriculum sessions with completion state, assigned quizzes, homework status, reminders, and learner progress.
+- Interactive motion presentations that can be uploaded, converted, assigned to modules, presented live, and exported.
+- A live arena where a host creates a room and learners join by PIN or link; the host controls question flow, reveals answers, and advances rounds.
+- Practice bots and synchronized room state for classroom demonstrations and rehearsal.
+- Teacher-facing attempt logs, class performance, learner risk signals, and AI-assisted question creation from lesson material.
+
+### AI-assisted learning and authoring
+
+When a Groq API key is configured, Future Robins adds AI workflows across the platform:
+
+- Generate quizzes from uploaded or pasted learning material.
+- Refine existing quiz, road, tournament, badge-tree, and presentation JSON in the AI JSON Studio.
+- Create questions from presentation slides and publish them to a class.
+- Produce teacher-toolkit outputs from lesson notes.
+- Give contextual coaching hints without exposing the answer directly.
+- Power the learner's study-buddy chat and supported mistake analysis.
+- Translate supported question content while preserving technical material.
+- Generate daily coding challenges and evaluate supported answers.
+
+AI is optional. Core accounts, content, classes, quizzes, results, and progress continue to use the platform API and database without it.
+
+### Motivation, games, and community
+
+- XP, levels, coins, login and challenge streaks, badges, badge trees, and milestone rewards.
+- Daily learning and coding challenges with calendar-based progress.
+- A reward shop, inventory, supported power-ups, and customizable learner avatars.
+- Global, track, tournament, and class leaderboards.
+- Scheduled tournaments with invitations, join requests, live participation, delayed result reveal, review, and history.
+- Shareable asynchronous challenges and real-time head-to-head quiz games.
+- Arcade activities that can award capped platform XP.
+- Friends, learner search, public profiles, direct chat, class communities, and notifications.
+- A customizable study buddy, interface themes, and navigation preferences.
+
+### Analytics, review, and administration
+
+- Platform summaries for users, quizzes, attempts, scores, pass rates, and activity.
+- Learner analytics with trends, weak areas, recent performance, and supported AI mistake analysis.
+- Teacher class analytics, homework completion, activity logs, and individual learner progress.
+- Cohort intelligence and at-risk learner signals.
+- Question-level error diagnostics to find difficult or misleading items.
+- Live and historical proctoring views with focus, tab, clipboard, fullscreen, rapid-answer, and timing signals.
+- Manual review queues for answers that need administrator judgment.
+- Central management for users, roles, classes, roads, quizzes, presentations, badges, daily challenges, tournaments, reviews, and access requests.
+- Support-ticket, newsletter, notification, and transactional-email services.
+
+### Product experience
+
+- Responsive layouts for desktop and mobile.
+- English and Arabic interface support across the main platform flows, including right-to-left presentation where supported.
+- Keyboard-aware quiz interactions and accessible labels in supported screens.
+- Installable Progressive Web App behavior, update prompts, and supported offline/local state handling.
+- Google sign-in in addition to email/password authentication and email verification.
+- Public browsing for selected quizzes, tracks, leaderboards, tournaments, live rooms, badge trees, and profiles; protected actions still require an account.
+- Demo entry points for exploring supported roles without a normal registration flow.
+
+## Main application areas
+
+| Area | Route | Access |
+| --- | --- | --- |
+| Dashboard and quiz browser | `/`, `/dashboard`, `/quizzes` | Public browsing; sign-in to take quizzes |
+| Authentication and demo | `/login`, `/register`, `/forgot-password`, `/demo` | Public |
+| Learning roads | `/tracks` | Public browsing; account-based progress |
+| Quiz session and results | `/quiz/:quizId`, `/results` | Signed in |
+| Leaderboards and badge trees | `/leaderboard`, `/badge-tree/:treeId` | Public |
+| Tournaments | `/tournaments`, `/t/:tournamentId` | Public browsing; account-based participation |
+| Live arena | `/live-arena`, `/classroom` | Public lobby; room actions depend on session state |
+| Daily challenge and shop | `/daily`, `/shop` | Signed in |
+| Social hub and classes | `/social`, `/classes` | Signed in |
+| Profile | `/profile`, `/profile/:userId` | Private own profile; public user profile route |
+| Learner analytics | `/analytics` | Signed in |
+| Versus game | `/game/vs` | Signed in |
+| Administration | `/admin` | Administrator |
+| AI JSON Studio | `/json-studio` | Staff |
+| Attempt integrity review | `/attempts/:attemptId/inspect` | Authorized signed-in user |
+
+Availability inside a page can depend on the user's role, class membership, track access, or the optional services configured for the deployment.
+
+## How the system fits together
+
+```text
+React + TypeScript client
+  |-- REST requests -----------------> Express API ---------> MongoDB
+  |-- Socket.IO events --------------> Persistent server
+  |-- Google OAuth ------------------> Google identity
+  |-- AI authoring and coaching -----> Groq (optional)
+  |-- Compiler submissions ----------> Judge0-compatible API (optional)
+  `-- Email workflows ---------------> SMTP or Gmail (optional)
+```
+
+- The Vite client owns the routed learner, teacher, and administrator experiences.
+- The Express application owns authentication, authorization, content, progress, attempts, classes, analytics, engagement, AI orchestration, and real-time events.
+- MongoDB stores platform users, quizzes, attempts, learning roads, progress, classes, presentations, challenges, tournaments, rewards, and operational records.
+- Socket.IO synchronizes chat, live classrooms, presence, versus games, notifications, and live presentations when the app runs on a persistent server.
+- `api/index.js` exposes the Express application to serverless deployments. Real-time features should point to a persistent WebSocket-capable server.
 
 ## Technology
 
 | Layer | Main technologies |
 | --- | --- |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router |
-| API | Node.js, Express 5, Mongoose |
-| Data | MongoDB |
-| Real-time features | Socket.IO |
-| AI features | Groq SDK (optional; configured with `GROQ_API_KEY`) |
-| Authentication | JWT, bcrypt, optional Google OAuth client |
-| Coding questions | Judge0-compatible API configuration; AI evaluation is also used in supported flows |
-| PWA and reports | `vite-plugin-pwa`, jsPDF, CSV exports |
+| Web client | React 19, TypeScript, Vite, React Router, Tailwind CSS 4 |
+| API | Node.js 20+, Express 5 |
+| Database | MongoDB, Mongoose |
+| Real-time | Socket.IO |
+| Authentication | JWT, bcrypt, optional Google OAuth |
+| AI | Groq SDK |
+| Coding | Monaco Editor, Blockly-style questions, Judge0-compatible execution |
+| PWA and export | Workbox, `vite-plugin-pwa`, jsPDF, CSV export |
+| Security and operations | Helmet, CORS, rate limiting, request sanitization, compression, Zod validation |
+
+## Repository layout
+
+```text
+.
+├── api/                         # Serverless API entry point
+├── client/
+│   ├── public/samples/          # Import templates and sample platform data
+│   └── src/
+│       ├── components/          # Learner, teacher, admin, social, game, and shared UI
+│       ├── context/             # Auth, data, language, chat, sockets, themes, notifications
+│       ├── layouts/             # Shared application shells
+│       ├── lib/                 # API, integrations, export, sync, and navigation helpers
+│       ├── pages/               # Route-level screens
+│       └── types/               # Frontend platform contracts
+├── scripts/                     # Database seeds, maintenance, email, and asset utilities
+├── server/
+│   ├── controllers/             # Domain and request logic
+│   ├── middleware/              # Auth, validation, sanitization, and database middleware
+│   ├── models/                  # MongoDB/Mongoose schemas
+│   ├── routes/                  # REST API routes
+│   ├── services/                # Progress, rewards, email, security, and evaluation services
+│   └── utils/                   # Shared server utilities
+├── Dockerfile                   # Production Node container
+└── vercel.json                  # Vite and serverless deployment routing
+```
 
 ## Getting started
 
 ### Requirements
 
 - Node.js 20 or newer and npm.
-- A running MongoDB instance or MongoDB Atlas database.
-- Optional: Groq API credentials for AI features, Google OAuth credentials for Google sign-in, and Judge0 credentials for remote code execution.
+- MongoDB running locally or a MongoDB Atlas connection.
+- Optional credentials for Groq, Google OAuth, Judge0, and email delivery if you want those integrations.
 
 ### Install
 
@@ -102,99 +200,101 @@ npm install
 npm --prefix client install
 ```
 
-### Configure environment
+### Configure the environment
 
-Copy `.env.example` to `.env` in the repository root. At minimum, configure a database URI and a JWT secret for local development:
+Copy [`.env.example`](.env.example) to `.env` in the repository root. The smallest useful local configuration is:
 
 ```env
 PORT=5000
 NODE_ENV=development
 CLIENT_URL=http://localhost:5173
 VITE_API_URL=/api
+
+USE_LOCAL_DB=true
+LOCAL_MONGODB_URI=mongodb://127.0.0.1:27017/quiz-platform
 MONGODB_URI=mongodb://127.0.0.1:27017/quiz-platform
-JWT_SECRET=use-a-long-random-development-secret
+
+JWT_SECRET=replace-this-with-a-long-random-development-secret
 ```
 
-The app can start in development without optional integrations, but features that depend on those services will not work until configured. Common optional variables include:
+Vite reads the root `VITE_*` values at build time. Never commit `.env`, API keys, production database credentials, or real user data.
 
-| Variable | Used for |
+### Optional integrations
+
+| Variables | Capability |
 | --- | --- |
-| `GROQ_API_KEY`, `GROQ_MODEL` | AI quiz, content, and supported answer-evaluation workflows |
-| `VITE_GOOGLE_CLIENT_ID` | Google sign-in in the frontend |
-| `JUDGE0_API_KEY`, `JUDGE0_API_URL`, `JUDGE0_API_HOST` | Remote code execution for supported compiler questions |
-| `VITE_SOCKET_URL`, `VITE_ENABLE_SOCKET` | Socket.IO connection settings for live features |
-| `GMAIL_USER`, `GMAIL_APP_PASSWORD` or `SMTP_*` | Transactional email delivery |
+| `GROQ_API_KEY`, `GROQ_MODEL` | AI Studio, quiz generation, coaching, translation, and supported evaluation |
+| `VITE_GOOGLE_CLIENT_ID` | Google sign-in |
+| `JUDGE0_API_KEY`, `JUDGE0_API_URL`, `JUDGE0_API_HOST` | Compiler questions and coding challenges |
+| `VITE_SOCKET_URL`, `VITE_SOCKET_PATH`, `VITE_ENABLE_SOCKET` | Real-time server configuration |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` or `SMTP_*` | Verification, reset, support, result, and notification emails |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Optional client-side Supabase integration |
+| `BACKEND_URL` | Serverless proxy target for a decoupled persistent backend |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Initial administrator seed account |
 
-See [`.env.example`](.env.example) for the full list and notes. Do not commit `.env` or real credentials.
+See [`.env.example`](.env.example) for the complete template and deployment notes.
 
 ### Run locally
 
-Start the API and Vite frontend together:
+Start the API and Vite client together:
 
 ```bash
 npm run dev
 ```
 
-Open the frontend at <http://localhost:5173>. The API listens on port 5000 by default. You can also start each process separately:
+Then open <http://localhost:5173>. The API listens on <http://localhost:5000> by default, and Vite proxies `/api` requests to it.
+
+To run each process separately:
 
 ```bash
 npm run server
 npm run client
 ```
 
-### Seed data
+### Seed development data
 
-Seed commands are available for development databases. Configure the database connection before running them, and review the seed scripts before using them against a shared database.
+Configure the database first, then choose the seed that matches your goal:
 
 ```bash
-npm run seed:local   # local development data
-npm run seed         # database seed data
-npm run seed:admin   # initial admin account, configured through .env
+npm run seed:local   # local development dataset
+npm run seed         # standard database seed
+npm run seed:admin   # administrator from ADMIN_EMAIL and ADMIN_PASSWORD
 ```
 
-## Project layout
-
-```text
-.
-├── api/                 # Serverless API entry point
-├── client/
-│   ├── public/samples/  # Import templates and sample learning data
-│   └── src/
-│       ├── components/ # Quiz, teacher, social, admin, and game UI
-│       ├── context/    # Authentication, data, notifications, sockets
-│       ├── pages/      # Routed application screens
-│       ├── lib/        # API, OAuth, and integration helpers
-│       └── types/      # Shared frontend types
-├── scripts/             # Database seed and maintenance scripts
-└── server/
-    ├── controllers/    # API business logic
-    ├── middleware/     # Auth, validation, and database middleware
-    ├── models/         # MongoDB/Mongoose schemas
-    ├── routes/         # Express API routes
-    └── services/       # Progress, email, badge, and evaluation services
-```
+Seed and database-copy scripts change database contents. Read the relevant script before running it against a shared or production database.
 
 ## Useful commands
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Run the API and frontend for development |
-| `npm start` | Start the Node.js server |
-| `npm run build` | Type-check and build the frontend |
-| `npm run lint` | Run ESLint across the repository |
-| `npm run preview` | Preview the production frontend build |
-| `npm run seed:local` | Seed local development data |
+| `npm run dev` | Run the API and client in development |
+| `npm run server` | Run the API with Node watch mode |
+| `npm run client` | Run the Vite client |
+| `npm start` | Run the production Node server |
+| `npm run build` | Type-check and build the client |
+| `npm run lint` | Lint the repository |
+| `npm --prefix client run lint` | Lint the client package directly |
+| `npm run preview` | Preview the production client build |
+| `npm run build:analyze` | Build with the bundle analyzer enabled |
+| `npm run email:test` | Test the configured email transport |
 
-## Deployment notes
+The GitHub Actions workflow installs both dependency sets, runs the root and client lint commands, and performs a type-checked Vite build.
 
-The repository includes a Vercel configuration and a serverless API entry point, while the server can also run as a persistent Node.js process. Configure the deployment target with the database URI, a strong `JWT_SECRET`, the frontend/API origin settings, and credentials for any optional integrations you enable. Socket.IO live sessions require a persistent server that supports WebSocket connections; configure `VITE_SOCKET_URL` to point the client to that server. Check the hosting platform's current build and routing requirements when deploying.
+## Deployment
+
+The repository supports two production shapes:
+
+1. **Persistent Node deployment** — build the client and run `server/index.js`. This is the complete deployment shape for REST APIs and Socket.IO features. The included `Dockerfile` follows this model.
+2. **Vercel client and serverless API** — `vercel.json` builds `client/dist` and sends `/api/*` traffic to `api/index.js`. If live sockets are required, configure `VITE_SOCKET_URL` to a persistent backend; serverless functions do not provide the long-lived connection model used by the live platform features.
+
+For either shape, configure the production MongoDB URI, a strong `JWT_SECRET`, allowed client origin, frontend API URL, and only the optional integration credentials you intend to enable. Keep environment secrets on the hosting platform rather than in the repository.
 
 ## Contributing
 
-1. Create a focused branch for your change.
-2. Install dependencies and configure a development database.
-3. Keep UI, API validation, and data-model changes consistent when adding features.
-4. Run the relevant build or lint command before opening a pull request.
+1. Create a focused branch.
+2. Install both the root and client dependencies.
+3. Use a development database and keep secrets out of source control.
+4. Keep client contracts, API validation, database models, and role checks aligned when changing a platform feature.
+5. Run `npm run lint`, `npm --prefix client run lint`, and `npm run build` before opening a pull request.
 
-Please avoid including secrets, user data, or production database content in commits or sample files.
+When adding a new capability, update this README if it changes a user role, major workflow, integration, route, setup step, or deployment requirement.
