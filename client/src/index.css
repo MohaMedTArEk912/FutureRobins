@@ -896,8 +896,8 @@ button:active {
 }
 
 /* Nav Pill Group Container */
-[data-layout="bento"] header nav,
-[data-theme="bento"] header nav {
+[data-layout="bento"] .primary-nav-track,
+[data-theme="bento"] .primary-nav-track {
   background: #ffffff !important;
   border: 2px solid #000000 !important;
   box-shadow: 2.5px 2.5px 0px #000000 !important;
@@ -905,24 +905,24 @@ button:active {
 }
 
 /* Nav Pill Items */
-[data-layout="bento"] header nav button,
-[data-theme="bento"] header nav button {
+[data-layout="bento"] .primary-nav-track button,
+[data-theme="bento"] .primary-nav-track button {
   color: #000000 !important;
   border-radius: 0.75rem !important;
   font-weight: 800 !important;
   transition: all 0.15s ease !important;
 }
-[data-layout="bento"] header nav button:hover,
-[data-theme="bento"] header nav button:hover {
+[data-layout="bento"] .primary-nav-track button:hover,
+[data-theme="bento"] .primary-nav-track button:hover {
   background: var(--bento-yellow) !important;
   color: #000000 !important;
 }
 
 /* Active Nav Pill */
-[data-layout="bento"] header nav button.bg-white,
-[data-layout="bento"] header nav button.dark\:bg-indigo-600,
-[data-theme="bento"] header nav button.bg-white,
-[data-theme="bento"] header nav button.dark\:bg-indigo-600 {
+[data-layout="bento"] .primary-nav-track button.bg-white,
+[data-layout="bento"] .primary-nav-track button.dark\:bg-indigo-600,
+[data-theme="bento"] .primary-nav-track button.bg-white,
+[data-theme="bento"] .primary-nav-track button.dark\:bg-indigo-600 {
   background: var(--bento-green) !important;
   border: 1.5px solid #000000 !important;
   box-shadow: 2px 2px 0px #000000 !important;

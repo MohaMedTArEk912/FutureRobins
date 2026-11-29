@@ -13,7 +13,7 @@ import OrderingQuestion from './question-types/OrderingQuestion';
 import MatchingQuestion from './question-types/MatchingQuestion';
 import { generateShuffledIndices as buildShuffledIndices } from '../utils/shuffle';
 import CodeOutputQuestion from './question-types/CodeOutputQuestion';
-import TextQuestion from './question-types/TextQuestion';
+import TextQuestion, { type QuestionAiEvaluation } from './question-types/TextQuestion';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { evaluateTextAnswer } from '../lib/stringSimilarity';
@@ -72,6 +72,7 @@ type SavedQuizState = {
     submittedQuestions?: Record<number, boolean>;
     submittedAnswers?: Record<number, AnswerValue>;
     questionCorrectness?: Record<number, boolean>;
+    aiEvaluations?: Record<number, QuestionAiEvaluation>;
 };
 
 const QuizTaking: React.FC<QuizTakingProps> = ({
@@ -91,7 +92,7 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
     poolProgress
 }) => {
     const { theme, isBento } = useTheme();
-    const { tx } = useLanguage();
+    const { language, tx } = useLanguage();
 
     const getQuestionTypeLabel = useCallback((qObj: Question) => {
         if (qObj.isCompiler) return 'Coding';
@@ -263,6 +264,13 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
     }, [currentQuestion]);
 
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isAiReviewingQuestion, setIsAiReviewingQuestion] = useState(false);
+    const [isAiBatchReviewing, setIsAiBatchReviewing] = useState(false);
+    const [aiEvaluations, setAiEvaluations] = useState<Record<number, QuestionAiEvaluation>>({});
+    const aiEvaluationsRef = useRef<Record<number, QuestionAiEvaluation>>({});
+    useEffect(() => {
+        aiEvaluationsRef.current = aiEvaluations;
+    }, [aiEvaluations]);
     const [shakeError, setShakeError] = useState(false);
     const [isMobileDevice, setIsMobileDevice] = useState(false);
     const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
@@ -440,10 +448,11 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
             questionOrder,
             submittedQuestions,
             submittedAnswers,
-            questionCorrectness
+            questionCorrectness,
+            aiEvaluations
         };
         sessionStorage.setItem(storageKey, JSON.stringify(state));
-    }, [currentQuestion, answers, timeLeft, quizIdentifier, storageKey, showResumePrompt, isSubmitting, questionOrder, embedded, countUpTimer, submittedQuestions, submittedAnswers, questionCorrectness]);
+    }, [currentQuestion, answers, timeLeft, quizIdentifier, storageKey, showResumePrompt, isSubmitting, questionOrder, embedded, countUpTimer, submittedQuestions, submittedAnswers, questionCorrectness, aiEvaluations]);
 
     const handleResume = () => {
         if (savedState) {
@@ -463,6 +472,9 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
             }
             if (savedState.questionCorrectness) {
                 setQuestionCorrectness(savedState.questionCorrectness);
+            }
+            if (savedState.aiEvaluations) {
+                setAiEvaluations(savedState.aiEvaluations);
             }
         }
         resetQuestionState(savedState?.currentQuestion ?? 0);
@@ -696,8 +708,8 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
         }
     }, [allQuestionsSubmitted, unsubmittedWarning]);
 
-    const handleQuizComplete = useCallback((isTimeUp = false) => {
-        if (isSubmitting) return;
+    const handleQuizComplete = useCallback(async (isTimeUp = false) => {
+        if (isSubmitting || isAiReviewingQuestion) return;
 
         // If manual submission (not auto-timeout), verify all questions are answered (and submitted in Review Mode)
         if (!isTimeUp && !allQuestionsSubmitted) {
@@ -726,7 +738,9 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
             questionOrder.forEach((actualIndex, orderIdx) => {
                 const q = quiz.questions[actualIndex];
                 const ans = answers[actualIndex];
-                const isCorrect = checkComplexAnswer(q, ans);
+                const isCorrect = aiEvaluationsRef.current[actualIndex]
+                    ? aiEvaluationsRef.current[actualIndex].isCorrect
+                    : checkComplexAnswer(q, ans);
                 if (!isCorrect) {
                     wrongs.push(orderIdx);
                 }
@@ -738,7 +752,10 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                     let currentScore = 0;
                     quiz.questions.forEach((qObj, idx) => {
                         const currentAns = answers[idx];
-                        if (currentAns !== undefined && checkComplexAnswer(qObj, currentAns)) {
+                        const aiEv = aiEvaluationsRef.current[idx];
+                        if (aiEv) {
+                            currentScore += aiEv.awardedPoints;
+                        } else if (currentAns !== undefined && checkComplexAnswer(qObj, currentAns)) {
                             currentScore += qObj.points;
                         }
                     });
@@ -754,22 +771,101 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
         }
 
         setIsSubmitting(true);
+
+        // Run AI grading now for any open-ended (text / compiler) question not yet reviewed per-question
+        const mergedAiEvaluations: Record<number, QuestionAiEvaluation> = { ...aiEvaluationsRef.current };
+        const unreviewedOpenIndices = quiz.questions
+            .map((q, idx) => ({ q, idx }))
+            .filter(({ q, idx }) => {
+                const isOpen = q.type === 'text' || q.isCompiler || q.type === 'compiler';
+                if (!isOpen || mergedAiEvaluations[idx]) return false;
+                const ans = answers[idx];
+                return ans !== undefined && ans !== null && String(ans).trim() !== '';
+            });
+
+        if (unreviewedOpenIndices.length > 0) {
+            setIsAiBatchReviewing(true);
+            await Promise.all(
+                unreviewedOpenIndices.map(async ({ q, idx }) => {
+                    const rawAns = String(answers[idx] ?? '');
+                    const res = await api.reviewAnswerWithAI({
+                        question: q.question,
+                        studentAnswer: rawAns,
+                        correctAnswer: q.correctAnswer,
+                        referenceCode: q.compilerConfig?.referenceCode,
+                        explanation: q.explanation,
+                        type: q.isCompiler || q.type === 'compiler' ? 'compiler' : 'text',
+                        codeLanguage: q.compilerConfig?.language,
+                        points: q.points || 1,
+                        language
+                    });
+
+                    if (res.aiSuccess) {
+                        mergedAiEvaluations[idx] = {
+                            isCorrect: Boolean(res.isCorrect),
+                            percentage: res.percentage ?? (res.isCorrect ? 100 : 0),
+                            awardedPoints: res.awardedPoints ?? (res.isCorrect ? q.points : 0),
+                            feedback: res.feedback || ''
+                        };
+                    } else {
+                        mergedAiEvaluations[idx] = {
+                            isCorrect: false,
+                            percentage: 0,
+                            awardedPoints: 0,
+                            feedback: res.message || tx(
+                                'AI review unavailable right now — sent to Administrator for manual review.',
+                                'تعذرت المراجعة التلقائية حالياً — تم إرسال الإجابة للمسؤول للمراجعة.'
+                            ),
+                            pendingAdminReview: true
+                        };
+                    }
+                })
+            );
+            setAiEvaluations(mergedAiEvaluations);
+            setIsAiBatchReviewing(false);
+        }
+
         sessionStorage.removeItem(storageKey);
         const endTime = Date.now();
         const duration = countUpTimer ? timeLeft : Math.floor((endTime - startTimeRef.current) / 1000);
 
         let score = 0;
+        let hasPendingAdminFallback = false;
         const detailedAnswers: AttemptAnswers = {};
+        const feedbackMap: Record<number, string> = {};
 
         quiz.questions.forEach((q, idx) => {
             const ans = answers[idx];
-            const isCorrect = checkComplexAnswer(q, ans);
-            if (isCorrect) score += q.points;
-            detailedAnswers[idx] = {
-                selected: ans,
-                isCorrect,
-                type: q.type || 'multiple-choice'
-            };
+            const aiEv = mergedAiEvaluations[idx];
+
+            if (aiEv) {
+                if (aiEv.pendingAdminReview) {
+                    hasPendingAdminFallback = true;
+                } else {
+                    score += aiEv.awardedPoints;
+                }
+                if (aiEv.feedback) {
+                    feedbackMap[idx] = aiEv.feedback;
+                }
+                detailedAnswers[idx] = {
+                    selected: ans,
+                    isCorrect: aiEv.isCorrect,
+                    awardedPoints: aiEv.awardedPoints,
+                    matchPercentage: aiEv.percentage,
+                    aiReviewed: !aiEv.pendingAdminReview,
+                    aiFeedback: aiEv.feedback,
+                    pendingAdminReview: Boolean(aiEv.pendingAdminReview),
+                    type: q.type || (q.isCompiler ? 'compiler' : 'multiple-choice')
+                };
+            } else {
+                const isCorrect = checkComplexAnswer(q, ans);
+                if (isCorrect) score += q.points;
+                detailedAnswers[idx] = {
+                    selected: ans,
+                    isCorrect,
+                    type: q.type || 'multiple-choice'
+                };
+            }
         });
 
         const totalPoints = quiz.questions.reduce((sum, q) => sum + q.points, 0);
@@ -811,12 +907,13 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
             timeTaken: duration,
             answers: detailedAnswers,
             passed: percentage >= (quiz.passingScore ?? 70),
-            reviewStatus: 'completed',
+            reviewStatus: hasPendingAdminFallback ? 'pending' : 'completed',
+            feedback: feedbackMap,
             powerUpsUsed: [],
             telemetry
         });
 
-    }, [answers, delayedValidation, isSubmitting, onComplete, onProgress, questionOrder, quiz.questions, quiz.passingScore, storageKey, timeLeft, countUpTimer, checkComplexAnswer, currentQuestion, allQuestionsSubmitted, incompletePositions.length, isReviewMode, tx]);
+    }, [answers, delayedValidation, isSubmitting, isAiReviewingQuestion, onComplete, onProgress, questionOrder, quiz.questions, quiz.passingScore, storageKey, timeLeft, countUpTimer, checkComplexAnswer, currentQuestion, allQuestionsSubmitted, incompletePositions.length, isReviewMode, language, tx]);
 
     const nextQuestion = useCallback(() => {
         if (isSubmitting) return;
@@ -1167,7 +1264,8 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
     }, [isSubmitting, getActualQuestionIndex, quiz.questions, mustAnswerCorrectly, delayedValidation, answers, onProgress, checkComplexAnswer, currentQuestion, isReviewMode, submittedQuestions]);
 
 
-    const submitQuestion = useCallback(() => {
+    const submitQuestion = useCallback(async () => {
+        if (isAiReviewingQuestion) return;
         const actualIndex = getActualQuestionIndex();
         // In review mode, do not allow re-submitting an already submitted question
         if (quiz.reviewMode !== false && submittedQuestions[actualIndex]) return;
@@ -1181,17 +1279,71 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
             if (typeof answer !== 'object' || Object.keys(answer).length < pairCount) return;
         }
 
-        const isCorrect = checkComplexAnswer(q, answer);
-        if (quiz.reviewMode !== false) {
-            setIsCurrentAnswerCorrect(isCorrect);
-            if (isCorrect) {
-                sounds.playCorrect();
+        const isOpenAiQuestion = q.type === 'text' || q.isCompiler || q.type === 'compiler';
+        let isCorrect = false;
+
+        if (isOpenAiQuestion && String(answer).trim() !== '') {
+            setIsAiReviewingQuestion(true);
+            const aiRes = await api.reviewAnswerWithAI({
+                question: q.question,
+                studentAnswer: String(answer),
+                correctAnswer: q.correctAnswer,
+                referenceCode: q.compilerConfig?.referenceCode,
+                explanation: q.explanation,
+                type: q.isCompiler || q.type === 'compiler' ? 'compiler' : 'text',
+                codeLanguage: q.compilerConfig?.language,
+                points: q.points || 1,
+                language
+            });
+            setIsAiReviewingQuestion(false);
+
+            if (aiRes.aiSuccess) {
+                isCorrect = Boolean(aiRes.isCorrect);
+                const evalObj: QuestionAiEvaluation = {
+                    isCorrect,
+                    percentage: aiRes.percentage ?? (isCorrect ? 100 : 0),
+                    awardedPoints: aiRes.awardedPoints ?? (isCorrect ? q.points : 0),
+                    feedback: aiRes.feedback || ''
+                };
+                setAiEvaluations(prev => ({ ...prev, [actualIndex]: evalObj }));
             } else {
-                sounds.playIncorrect();
+                isCorrect = false;
+                const fallbackObj: QuestionAiEvaluation = {
+                    isCorrect: false,
+                    percentage: 0,
+                    awardedPoints: 0,
+                    feedback: aiRes.message || tx(
+                        'AI review unavailable right now — your answer will be sent to an administrator for review.',
+                        'تعذرت المراجعة التلقائية حالياً — سيتم إرسال إجابتك للمسؤول للمراجعة.'
+                    ),
+                    pendingAdminReview: true
+                };
+                setAiEvaluations(prev => ({ ...prev, [actualIndex]: fallbackObj }));
+            }
+
+            if (quiz.reviewMode !== false) {
+                setIsCurrentAnswerCorrect(isCorrect);
+                if (aiRes.aiSuccess) {
+                    if (isCorrect) sounds.playCorrect();
+                    else sounds.playIncorrect();
+                } else {
+                    sounds.playClick();
+                }
+            } else {
+                sounds.playClick();
             }
         } else {
-            // Quiz Mode: play a gentle submit click without revealing correctness
-            sounds.playClick();
+            isCorrect = checkComplexAnswer(q, answer);
+            if (quiz.reviewMode !== false) {
+                setIsCurrentAnswerCorrect(isCorrect);
+                if (isCorrect) {
+                    sounds.playCorrect();
+                } else {
+                    sounds.playIncorrect();
+                }
+            } else {
+                sounds.playClick();
+            }
         }
 
         setQuestionSubmitted(true);
@@ -1209,21 +1361,19 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                 const isCurrent = idx === actualIndex;
                 const currentAns = isCurrent ? answer : answers[idx];
                 const isAnsSubmitted = isCurrent ? true : submittedQuestions[idx];
-                if (currentAns !== undefined) {
-                    if (isAnsSubmitted) {
-                        answered++;
-                        const isCorrect = checkComplexAnswer(qObj, currentAns);
-                        if (isCorrect) {
-                            currentScore += qObj.points;
-                            correctCount++;
-                        }
+                if (currentAns !== undefined && isAnsSubmitted) {
+                    answered++;
+                    const c = isCurrent ? isCorrect : (questionCorrectness[idx] ?? checkComplexAnswer(qObj, currentAns));
+                    if (c) {
+                        currentScore += qObj.points;
+                        correctCount++;
                     }
                 }
             });
             const progressIndex = delayedValidation ? correctCount : answered;
             onProgress(currentScore, progressIndex);
         }
-    }, [answers, getActualQuestionIndex, quiz.questions, submittedQuestions, onProgress, checkComplexAnswer, delayedValidation, quiz.reviewMode]);
+    }, [answers, getActualQuestionIndex, quiz.questions, submittedQuestions, questionCorrectness, onProgress, checkComplexAnswer, delayedValidation, quiz.reviewMode, isAiReviewingQuestion, language, tx]);
 
 
     // --- Keyboard Shortcuts ---
@@ -1560,6 +1710,8 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
         isReviewMode &&
         isCurrentQuestionSubmitted
     );
+
+    const showGradedFeedback = isReviewModeSubmitted && !aiEvaluations[actualIndex]?.pendingAdminReview;
 
     const isEffectiveCorrect = isReviewModeSubmitted
         ? (questionCorrectness[actualIndex] !== undefined
@@ -2048,7 +2200,7 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                                             const isMenuComplete = isQuestionAnswerComplete(qObj, answers[menuActualIndex]);
                                             const isFlagged = flaggedQuestions[menuActualIndex];
                                             const isMenuSub = Boolean(isMenuComplete && submittedQuestions[menuActualIndex]);
-                                            const showReviewColors = isReviewMode && isMenuSub;
+                                            const showReviewColors = isReviewMode && isMenuSub && !aiEvaluations[menuActualIndex]?.pendingAdminReview;
                                             const isMenuCorrect = showReviewColors ? questionCorrectness[menuActualIndex] : undefined;
                                             const isRedAlert = redAlertActualSet.has(menuActualIndex);
                                             const isCurrent = position === currentQuestion;
@@ -2172,13 +2324,13 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                                 >
                                     {/* FRONT FACE: Question Prompt Box */}
                                     <div className={`backface-hidden w-full ${isClueFlipped ? 'min-h-[240px]' : 'min-h-0'} sm:min-h-[220px] lg:min-h-[260px] rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-7 flex flex-col ${
-                                        isReviewModeSubmitted ? 'justify-start' : 'justify-between'
+                                        showGradedFeedback ? 'justify-start' : 'justify-between'
                                     } transition-all overflow-hidden relative ${
                                         theme === 'bento'
                                             ? 'border-[3px] border-black bg-white shadow-[5px_5px_0px_#000] text-black'
                                             : 'border-[1.5px] border-[#2e2924] bg-[#0e0d0b] shadow-[0_5px_0_#050504] text-[#f5f3ec]'
                                     } ${isClueFlipped ? 'pointer-events-none' : ''}`}>
-                                        {!isReviewModeSubmitted ? (
+                                        {!showGradedFeedback ? (
                                             <div className="flex flex-col h-full justify-between gap-3 sm:gap-4">
                                                 {/* Themed Meta Header inside Question Box */}
                                                 <div className={`flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 pb-2.5 sm:pb-3 shrink-0 ${
@@ -2526,23 +2678,82 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                                 ))}
                             </div>
                         )}
-                        {q.isCompiler ? (
-                            <Suspense fallback={<div className="animate-spin w-8 h-8 border-4 border-indigo-500 rounded-full border-t-transparent mx-auto"></div>}>
-                                <div className={`h-[400px] rounded-2xl overflow-hidden ${
-                                    theme === 'bento'
-                                        ? 'border-[2.5px] border-black shadow-[4px_4px_0px_#000] bg-white'
-                                        : theme === 'dark'
-                                            ? 'border border-indigo-500/30 bg-[#070a12] shadow-2xl'
-                                            : 'border border-slate-200 bg-white shadow-lg'
-                                }`}>
-                                    <CompilerQuestion
-                                        initialCode={q.compilerConfig?.initialCode}
-                                        language={q.compilerConfig?.language || 'javascript'}
-                                        onChange={(code) => handleAnswer(code)}
-                                        readOnly={isSubmitting || isReviewModeSubmitted}
-                                    />
+                        {isAiBatchReviewing && (
+                            <div className={`mb-4 p-4 rounded-2xl flex items-center gap-3 animate-in fade-in duration-150 ${
+                                isBento
+                                    ? 'bg-[#fef08a] text-black border-2 border-black shadow-[3px_3px_0px_#000]'
+                                    : 'bg-indigo-500/15 border border-indigo-500/35 text-indigo-700 dark:text-[#fde047]'
+                            }`}>
+                                <div className="w-5 h-5 border-3 border-current border-t-transparent rounded-full animate-spin shrink-0" />
+                                <div className="min-w-0">
+                                    <div className="text-xs sm:text-sm font-black uppercase tracking-wider">
+                                        {tx('AI is reviewing your written answers now...', 'جاري مراجعة وتصحيح إجاباتك الآن بالذكاء الاصطناعي...')}
+                                    </div>
+                                    <div className="text-[11px] font-semibold opacity-80">
+                                        {tx('Preparing your score and feedback — one moment!', 'جاري تجهيز نتيجتك والتعليقات فوراً!')}
+                                    </div>
                                 </div>
-                            </Suspense>
+                            </div>
+                        )}
+                        {q.isCompiler ? (
+                            <div className="space-y-3">
+                                <Suspense fallback={<div className="animate-spin w-8 h-8 border-4 border-indigo-500 rounded-full border-t-transparent mx-auto"></div>}>
+                                    <div className={`h-[400px] rounded-2xl overflow-hidden ${
+                                        theme === 'bento'
+                                            ? 'border-[2.5px] border-black shadow-[4px_4px_0px_#000] bg-white'
+                                            : theme === 'dark'
+                                                ? 'border border-indigo-500/30 bg-[#070a12] shadow-2xl'
+                                                : 'border border-slate-200 bg-white shadow-lg'
+                                    }`}>
+                                        <CompilerQuestion
+                                            initialCode={q.compilerConfig?.initialCode}
+                                            language={q.compilerConfig?.language || 'javascript'}
+                                            onChange={(code) => handleAnswer(code)}
+                                            readOnly={isSubmitting || isAiReviewingQuestion || isReviewModeSubmitted}
+                                        />
+                                    </div>
+                                </Suspense>
+
+                                {isAiReviewingQuestion && (
+                                    <div className={`p-3.5 rounded-2xl flex items-center gap-3 ${
+                                        isBento
+                                            ? 'bg-[#fef08a] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
+                                            : 'bg-indigo-500/15 border border-indigo-500/35 text-indigo-700 dark:text-[#fde047]'
+                                    }`}>
+                                        <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin shrink-0" />
+                                        <span className="text-xs font-black uppercase tracking-wider">
+                                            {tx('Reviewing your code solution now...', 'جاري مراجعة الكود الخاص بك الآن...')}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {isReviewModeSubmitted && aiEvaluations[actualIndex] && (
+                                    <div role="status" className={`p-4 rounded-2xl ${
+                                        aiEvaluations[actualIndex].pendingAdminReview
+                                            ? isBento
+                                                ? 'bg-[#fef9c3] text-black border-2 border-black shadow-[3px_3px_0px_#000]'
+                                                : 'bg-amber-500/15 border border-amber-500/35 text-amber-200'
+                                            : aiEvaluations[actualIndex].isCorrect
+                                                ? isBento
+                                                    ? 'bg-[#dcfce7] text-black border-2 border-black shadow-[3px_3px_0px_#000]'
+                                                    : 'bg-emerald-500/15 border border-emerald-500/35 text-emerald-200'
+                                                : isBento
+                                                    ? 'bg-[#ffe4e6] text-black border-2 border-black shadow-[3px_3px_0px_#000]'
+                                                    : 'bg-red-500/15 border border-red-500/35 text-red-200'
+                                    }`}>
+                                        <div className="text-xs font-black uppercase mb-1">
+                                            {aiEvaluations[actualIndex].pendingAdminReview
+                                                ? tx('Sent to Admin for Review', 'تم إرسال الكود للمسؤول للمراجعة')
+                                                : aiEvaluations[actualIndex].isCorrect
+                                                    ? tx(`Accepted (${aiEvaluations[actualIndex].percentage}%)`, `مقبول (${aiEvaluations[actualIndex].percentage}%)`)
+                                                    : tx(`Needs Improvement (${aiEvaluations[actualIndex].percentage}%)`, `يحتاج تحسين (${aiEvaluations[actualIndex].percentage}%)`)}
+                                        </div>
+                                        {aiEvaluations[actualIndex].feedback && (
+                                            <p className="text-xs font-bold leading-relaxed">{aiEvaluations[actualIndex].feedback}</p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
                         ) : q.type === 'ordering' ? (
                             <OrderingQuestion
                                 items={activeTranslation?.orderingItems || q.orderingItems || q.options || []}
@@ -2575,10 +2786,12 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                                 correctAnswer={q.correctAnswer}
                                 submitted={isReviewModeSubmitted}
                                 isCorrect={isEffectiveCorrect}
+                                isReviewingAI={isAiReviewingQuestion}
+                                aiEvaluation={aiEvaluations[actualIndex] || null}
                                 onChange={(val) => handleAnswer(val)}
-                                onSubmit={isReviewMode ? submitQuestion : () => nextQuestion()}
+                                onSubmit={isReviewMode ? () => void submitQuestion() : () => nextQuestion()}
                                 hideSubmitButton={true}
-                                readOnly={isSubmitting || isReviewModeSubmitted}
+                                readOnly={isSubmitting || isAiReviewingQuestion || isReviewModeSubmitted}
                             />
                         ) : (
                             currentOptions.map((originalIndex, visualIndex) => {
@@ -2750,7 +2963,7 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                 )}
 
                 {/* Answer Feedback Pill (Review Mode only) */}
-                {isReviewMode && isReviewModeSubmitted && (
+                {showGradedFeedback && (
                     <div className={`transition-all animate-in fade-in slide-in-from-bottom-2 duration-300 z-10 ${
                         isMatchingQuestion
                             ? 'landscape:absolute landscape:left-[38%] landscape:-translate-x-1/2 lg:absolute lg:left-[38%] xl:left-[35%] lg:-translate-x-1/2'
@@ -2800,17 +3013,26 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                                 !isCurrentQuestionSubmitted ? (
                                     <button
                                         type="button"
-                                        onClick={submitQuestion}
-                                        disabled={!hasCompleteAnswer || isSubmitting}
+                                        onClick={() => void submitQuestion()}
+                                        disabled={!hasCompleteAnswer || isSubmitting || isAiReviewingQuestion}
                                         className={`flex-1 sm:flex-none min-h-[42px] px-3.5 sm:px-6 py-2 font-black text-xs uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
                                             isBento
                                                 ? 'bg-[#fde047] hover:bg-[#facc15] text-black border-2 border-black shadow-[3px_3px_0px_#000] active:translate-y-0.5 disabled:opacity-40'
                                                 : 'bg-[#fde047] hover:bg-[#fef08a] disabled:opacity-40 text-[#0a0908] shadow-[0_3px_0_#050504]'
                                         }`}
                                     >
-                                        <span className="sm:hidden">{tx('Submit', 'تسليم')}</span>
-                                        <span className="hidden sm:inline">{tx('Submit Answer', 'تسليم الإجابة')}</span>
-                                        <CheckCircle className="w-4 h-4 shrink-0" />
+                                        {isAiReviewingQuestion ? (
+                                            <>
+                                                <div className="w-3.5 h-3.5 border-2 border-black border-t-transparent rounded-full animate-spin shrink-0" />
+                                                <span>{tx('Reviewing now...', 'جاري المراجعة...')}</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <span className="sm:hidden">{tx('Submit', 'تسليم')}</span>
+                                                <span className="hidden sm:inline">{tx('Submit Answer', 'تسليم الإجابة')}</span>
+                                                <CheckCircle className="w-4 h-4 shrink-0" />
+                                            </>
+                                        )}
                                     </button>
                                 ) : !isLastQuestion ? (
                                     <button
@@ -2847,11 +3069,13 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                                         }`}
                                     >
                                         <span>
-                                            {isSubmitting
-                                                ? tx('Submitting...', 'جاري التسليم...')
-                                                : allQuestionsSubmitted
-                                                    ? tx('Finish Quiz', 'إنهاء الكويز')
-                                                    : tx(`Finish (${incompletePositions.length} left)`, `إنهاء (${incompletePositions.length} متبقي)`)}
+                                            {isAiBatchReviewing
+                                                ? tx('Reviewing Answers...', 'جاري تصحيح الإجابات...')
+                                                : isSubmitting
+                                                    ? tx('Submitting...', 'جاري التسليم...')
+                                                    : allQuestionsSubmitted
+                                                        ? tx('Finish Quiz', 'إنهاء الكويز')
+                                                        : tx(`Finish (${incompletePositions.length} left)`, `إنهاء (${incompletePositions.length} متبقي)`)}
                                         </span>
                                         <Target className="w-4 h-4 shrink-0" />
                                     </button>
@@ -2891,11 +3115,13 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                                     }`}
                                 >
                                     <span>
-                                        {isSubmitting
-                                            ? tx('Submitting...', 'جاري التسليم...')
-                                            : allQuestionsSubmitted
-                                                ? tx('Submit Quiz', 'تسليم الكويز')
-                                                : tx(`Submit (${incompletePositions.length} left)`, `تسليم (${incompletePositions.length} ناقص)`)}
+                                        {isAiBatchReviewing
+                                            ? tx('Reviewing Answers...', 'جاري تصحيح الإجابات...')
+                                            : isSubmitting
+                                                ? tx('Submitting...', 'جاري التسليم...')
+                                                : allQuestionsSubmitted
+                                                    ? tx('Submit Quiz', 'تسليم الكويز')
+                                                    : tx(`Submit (${incompletePositions.length} left)`, `تسليم (${incompletePositions.length} ناقص)`)}
                                     </span>
                                     <Target className="w-4 h-4 shrink-0" />
                                 </button>

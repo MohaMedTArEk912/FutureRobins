@@ -261,10 +261,12 @@ export const createQuiz = async (req, res) => {
     
     console.log(`✅ Quiz created: ${newQuiz.title} (${newQuiz.id})`);
 
-    // Broadcast notification to all students (tracked via waitUntil on Vercel)
+    // Broadcast notification strictly to students (tracked via waitUntil on Vercel)
     runInBackground(
       createAndSendNotification(req.app, {
         recipientId: 'all',
+        recipientRole: 'student',
+        senderId: req.user?.userId || 'admin',
         type: 'new_quiz',
         title: 'New Quiz Added! 🎯',
         message: `"${newQuiz.title}" has just been added under ${newQuiz.category || 'General'}. Test your skills now!`,
@@ -375,6 +377,8 @@ export const importQuizzes = async (req, res) => {
       runInBackground(
         createAndSendNotification(req.app, {
           recipientId: 'all',
+          recipientRole: 'student',
+          senderId: req.user?.userId || 'admin',
           type: 'new_quiz',
           title: `${results.length} New Quiz${results.length > 1 ? 'zes' : ''} Published! 📚`,
           message: `New quiz content available: ${titles}. Check them out!`,

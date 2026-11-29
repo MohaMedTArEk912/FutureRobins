@@ -50,10 +50,15 @@ interface CachedSession {
 function readCachedSession(): CachedSession | null {
     if (typeof window === 'undefined') return null;
     try {
-        const raw = sessionStorage.getItem('userSession') || localStorage.getItem('userSession');
+        const tabSession = sessionStorage.getItem('userSession');
+        const raw = tabSession || localStorage.getItem('userSession');
         if (!raw) return null;
         const parsed = JSON.parse(raw) as Partial<CachedSession>;
         if (!parsed?.user?.userId || !parsed?.token) return null;
+        // Pin hydrated session into this tab's sessionStorage so logging into a different role in another tab on the same PC never hijacks this tab
+        if (!tabSession) {
+            sessionStorage.setItem('userSession', raw);
+        }
         return {
             user: parsed.user,
             token: parsed.token,

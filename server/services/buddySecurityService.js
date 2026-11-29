@@ -55,7 +55,6 @@ export function normalizeForSecurity(text) {
     if (typeof text !== 'string') return '';
     return text
         .normalize('NFKC')
-        // eslint-disable-next-line no-control-regex
         .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u0000-\u0008\u000B-\u001F\u007F]/g, '');
 }
 

@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { MessageCircle, Sparkles, Palette, EyeOff, Eye, Zap } from 'lucide-react';
+import { MessageCircle, Sparkles, Palette, EyeOff, Zap } from 'lucide-react';
 import { FullBodyBuddy, type BuddyAction } from './FullBodyBuddy';
 import { useOptionalAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useChat } from '../../context/ChatContext';
+import { BUDDY_TOGGLE_EVENT } from './BuddyAvatarBadge';
 import {
     generateBuddyComment,
     type BuddyComment,
@@ -121,7 +122,7 @@ export const RoamingStudyBuddy: React.FC = () => {
         };
     }, []);
 
-    // Keep buddy inside viewport on resize
+    // Keep buddy and docked pill inside viewport on resize
     useEffect(() => {
         const handleResize = () => {
             setPos((prev) => clampPosition(prev.x, prev.y));
@@ -326,6 +327,24 @@ export const RoamingStudyBuddy: React.FC = () => {
         };
     }, []);
 
+    useEffect(() => {
+        const onToggle = () => {
+            setIsDocked((prev) => {
+                const next = !prev;
+                try {
+                    localStorage.setItem(DOCKED_STORAGE_KEY, String(next));
+                } catch {
+                    // Ignore storage errors
+                }
+                return next;
+            });
+            setMenuOpen(false);
+            setComment(null);
+        };
+        window.addEventListener(BUDDY_TOGGLE_EVENT, onToggle);
+        return () => window.removeEventListener(BUDDY_TOGGLE_EVENT, onToggle);
+    }, []);
+
     if (!currentUser) return null;
 
     const toggleDock = (next: boolean) => {
@@ -339,23 +358,7 @@ export const RoamingStudyBuddy: React.FC = () => {
         }
     };
 
-    if (isDocked) {
-        return (
-            <button
-                type="button"
-                onClick={() => toggleDock(false)}
-                title={tx('Wake up Study Buddy', 'صحّي رفيقك الدراسي')}
-                className={`fixed bottom-20 xl:bottom-6 start-4 z-[75] inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-black transition-all cursor-pointer ${
-                    isBento
-                        ? 'bg-[#fde047] text-black border-2 border-black shadow-[3px_3px_0px_#000] hover:-translate-y-0.5'
-                        : 'bg-[#141210]/95 text-[#bef264] border border-[#bef264]/45 shadow-lg hover:border-[#bef264]'
-                }`}
-            >
-                <Eye className="w-3.5 h-3.5" />
-                <span>{tx('Buddy', 'رفيقك')}</span>
-            </button>
-        );
-    }
+    if (isDocked) return null;
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
         if ((e.target as HTMLElement).closest('button')) return;
@@ -619,3 +622,4 @@ export const RoamingStudyBuddy: React.FC = () => {
 };
 
 export default RoamingStudyBuddy;
+

@@ -788,6 +788,7 @@ export const publishGeneratedQuizToClass = async (req, res) => {
           await Promise.all(studentIds.map(studentId =>
             createAndSendNotification(req.app, {
               recipientId: studentId,
+              recipientRole: 'student',
               senderId: req.user.userId,
               senderName: req.user?.name || 'Teacher',
               type: 'new_quiz',

@@ -12,6 +12,8 @@ import { checkAndUnlockBadges } from './badgeNodeController.js';
 import { evaluateAndAwardBadges } from '../services/badgeService.js';
 import { evaluateTextAnswer } from '../utils/textSimilarity.js';
 import { sendQuizResultEmail } from '../services/emailService.js';
+import { evaluateOpenAnswerWithAI } from './aiController.js';
+import { createAndSendNotification } from './notificationController.js';
 
 const normalizeAttemptPayload = (attemptData, user) => {
     const normalized = { ...attemptData };
@@ -92,6 +94,106 @@ export const saveAttempt = async (req, res) => {
         // Fetch quiz for rewards and passing score check
         const quiz = await Quiz.findOne({ id: normalizedAttempt.quizId }).lean();
         const passingThreshold = quiz?.passingScore ?? 70;
+
+        // Server-side AI grading safety net + fallback-to-admin review detection
+        const resolvedQuestions = Array.isArray(normalizedAttempt.attemptQuestions) && normalizedAttempt.attemptQuestions.length > 0
+            ? normalizedAttempt.attemptQuestions
+            : (quiz?.questions || []);
+
+        let hasAdminFallbackQuestion = normalizedAttempt.reviewStatus === 'pending';
+        const feedbackMap = (normalizedAttempt.feedback && typeof normalizedAttempt.feedback === 'object')
+            ? { ...normalizedAttempt.feedback }
+            : {};
+
+        if (resolvedQuestions.length > 0 && normalizedAttempt.answers && typeof normalizedAttempt.answers === 'object') {
+            let needsScoreRecalc = false;
+
+            await Promise.all(resolvedQuestions.map(async (q, idx) => {
+                const isOpenQuestion = q?.type === 'text' || q?.isCompiler || q?.type === 'compiler';
+                if (!isOpenQuestion) return;
+
+                const ansEntry = normalizedAttempt.answers[idx] ?? normalizedAttempt.answers[String(idx)] ?? normalizedAttempt.answers[q.id];
+                const rawSelected = (typeof ansEntry === 'object' && ansEntry !== null && 'selected' in ansEntry)
+                    ? ansEntry.selected
+                    : ansEntry;
+                const cleanText = String(rawSelected ?? '').trim();
+
+                if (typeof ansEntry === 'object' && ansEntry !== null) {
+                    if (ansEntry.pendingAdminReview) {
+                        hasAdminFallbackQuestion = true;
+                        return;
+                    }
+                    if (ansEntry.aiReviewed) {
+                        if (ansEntry.aiFeedback && !feedbackMap[idx]) {
+                            feedbackMap[idx] = ansEntry.aiFeedback;
+                        }
+                        return;
+                    }
+                }
+
+                // If student answered an open question that wasn't AI-reviewed yet, grade it now
+                if (!cleanText) return;
+
+                const aiRes = await evaluateOpenAnswerWithAI({
+                    question: q.question || q.text || '',
+                    studentAnswer: cleanText,
+                    correctAnswer: q.correctAnswer,
+                    referenceCode: q.compilerConfig?.referenceCode || '',
+                    explanation: q.explanation || '',
+                    type: (q.isCompiler || q.type === 'compiler') ? 'compiler' : 'text',
+                    codeLanguage: q.compilerConfig?.language || '',
+                    points: q.points || 1
+                });
+
+                if (aiRes.aiSuccess) {
+                    normalizedAttempt.answers[idx] = {
+                        ...(typeof ansEntry === 'object' && ansEntry !== null ? ansEntry : {}),
+                        selected: rawSelected,
+                        isCorrect: aiRes.isCorrect,
+                        awardedPoints: aiRes.awardedPoints,
+                        matchPercentage: aiRes.percentage,
+                        aiReviewed: true,
+                        aiFeedback: aiRes.feedback,
+                        type: q.type || (q.isCompiler ? 'compiler' : 'text')
+                    };
+                    if (aiRes.feedback) {
+                        feedbackMap[idx] = aiRes.feedback;
+                    }
+                    needsScoreRecalc = true;
+                } else {
+                    hasAdminFallbackQuestion = true;
+                    normalizedAttempt.answers[idx] = {
+                        ...(typeof ansEntry === 'object' && ansEntry !== null ? ansEntry : {}),
+                        selected: rawSelected,
+                        isCorrect: false,
+                        pendingAdminReview: true,
+                        type: q.type || (q.isCompiler ? 'compiler' : 'text')
+                    };
+                    needsScoreRecalc = true;
+                }
+            }));
+
+            if (needsScoreRecalc) {
+                let recalculatedScore = 0;
+                const totalPts = resolvedQuestions.reduce((sum, q) => sum + (Number(q?.points) || 1), 0);
+                resolvedQuestions.forEach((q, idx) => {
+                    const entry = normalizedAttempt.answers[idx] ?? normalizedAttempt.answers[String(idx)];
+                    const maxQPoints = Number(q?.points) || 1;
+                    if (typeof entry === 'object' && entry !== null) {
+                        if (typeof entry.awardedPoints === 'number') {
+                            recalculatedScore += Math.max(0, Math.min(maxQPoints, entry.awardedPoints));
+                        } else if (entry.isCorrect) {
+                            recalculatedScore += maxQPoints;
+                        }
+                    }
+                });
+                normalizedAttempt.score = recalculatedScore;
+                normalizedAttempt.percentage = totalPts > 0 ? Math.round((recalculatedScore / totalPts) * 100) : 0;
+            }
+        }
+
+        normalizedAttempt.feedback = feedbackMap;
+        normalizedAttempt.reviewStatus = hasAdminFallbackQuestion ? 'pending' : 'completed';
         normalizedAttempt.passed = normalizedAttempt.percentage >= passingThreshold;
 
         // Check if quiz is in Question Pool mode and update seen question progress
@@ -151,6 +253,21 @@ export const saveAttempt = async (req, res) => {
         try {
             newAttempt = new Attempt(normalizedAttempt);
             await newAttempt.save();
+
+            if (newAttempt.reviewStatus === 'pending') {
+                createAndSendNotification(req.app, {
+                    recipientId: 'all',
+                    recipientRole: 'admin',
+                    senderId: userId,
+                    senderName: normalizedAttempt.userName || userId,
+                    type: 'review_pending',
+                    title: `Manual Answer Review Needed: ${normalizedAttempt.quizTitle}`,
+                    message: `${normalizedAttempt.userName || 'A student'} submitted "${normalizedAttempt.quizTitle}" and AI grading was unavailable. Please review their written answer.`,
+                    link: '/admin?tab=reviews',
+                    skipEmail: true,
+                    metadata: { attemptId: newAttempt.attemptId, quizId: newAttempt.quizId, userId }
+                }).catch(() => {});
+            }
 
             // Synchronize tournament attempt if tournamentId is provided
             if (normalizedAttempt.tournamentId) {
@@ -275,7 +392,9 @@ export const saveAttempt = async (req, res) => {
 
 export const getPendingReviews = async (req, res) => {
     try {
-        const pendingAttempts = await Attempt.find({ reviewStatus: 'pending' }).lean();
+        const pendingAttempts = await Attempt.find({ reviewStatus: 'pending' })
+            .sort({ completedAt: -1 })
+            .lean();
         res.json(pendingAttempts);
     } catch (error) {
         res.status(500).json({ message: 'Error fetching pending reviews', error: error.message });
@@ -285,32 +404,117 @@ export const getPendingReviews = async (req, res) => {
 export const submitReview = async (req, res) => {
     try {
         const { attemptId } = req.params;
-        const { feedback, scoreAdjustment } = req.body;
+        const { feedback, scoreAdjustment, questionScores } = req.body || {};
 
         const attempt = await Attempt.findOne({ attemptId });
         if (!attempt) {
             return res.status(404).json({ message: 'Attempt not found' });
         }
 
-        attempt.feedback = feedback;
+        const wasPassedBefore = Boolean(attempt.passed);
+        const previousScore = Number(attempt.score) || 0;
+
+        const mergedFeedback = {
+            ...(attempt.feedback && typeof attempt.feedback === 'object' ? attempt.feedback : {}),
+            ...(feedback && typeof feedback === 'object' ? feedback : {})
+        };
+        attempt.feedback = mergedFeedback;
         attempt.reviewStatus = 'reviewed';
-        
-        let newScore = 0;
-        if (scoreAdjustment !== undefined) {
-             attempt.score = attempt.score + scoreAdjustment; // Simple adjustment
-        } else if (req.body.finalScore !== undefined) {
-            attempt.score = req.body.finalScore;
+
+        const quiz = await Quiz.findOne({ id: attempt.quizId }).lean();
+        const questionsList = Array.isArray(attempt.attemptQuestions) && attempt.attemptQuestions.length > 0
+            ? attempt.attemptQuestions
+            : (quiz?.questions || []);
+
+        const updatedAnswers = { ...(attempt.answers || {}) };
+        if (questionScores && typeof questionScores === 'object' && questionsList.length > 0) {
+            questionsList.forEach((q, idx) => {
+                const maxPts = Number(q?.points) || 1;
+                const rawAwarded = questionScores[idx] ?? questionScores[String(idx)] ?? questionScores[q.id];
+                if (rawAwarded !== undefined) {
+                    const clampedPts = Math.max(0, Math.min(maxPts, Number(rawAwarded) || 0));
+                    const prevEntry = updatedAnswers[idx] ?? updatedAnswers[String(idx)];
+                    const selectedVal = (typeof prevEntry === 'object' && prevEntry !== null && 'selected' in prevEntry)
+                        ? prevEntry.selected
+                        : prevEntry;
+                    const fbText = mergedFeedback[idx] ?? mergedFeedback[q.id] ?? '';
+                    updatedAnswers[idx] = {
+                        ...(typeof prevEntry === 'object' && prevEntry !== null ? prevEntry : {}),
+                        selected: selectedVal,
+                        awardedPoints: clampedPts,
+                        isCorrect: clampedPts >= maxPts * 0.7,
+                        pendingAdminReview: false,
+                        adminReviewed: true,
+                        aiFeedback: fbText || undefined,
+                        type: q?.type || (q?.isCompiler ? 'compiler' : 'text')
+                    };
+                }
+            });
+
+            let recalc = 0;
+            questionsList.forEach((q, idx) => {
+                const maxPts = Number(q?.points) || 1;
+                const entry = updatedAnswers[idx] ?? updatedAnswers[String(idx)];
+                if (typeof entry === 'object' && entry !== null) {
+                    if (typeof entry.awardedPoints === 'number') {
+                        recalc += Math.max(0, Math.min(maxPts, entry.awardedPoints));
+                    } else if (entry.isCorrect) {
+                        recalc += maxPts;
+                    }
+                }
+            });
+            attempt.score = recalc;
+        } else if (scoreAdjustment !== undefined) {
+            attempt.score = Math.max(0, previousScore + (Number(scoreAdjustment) || 0));
+        } else if (req.body?.finalScore !== undefined) {
+            attempt.score = Math.max(0, Number(req.body.finalScore) || 0);
         }
 
-        // Recalculate percentage
-        const quiz = await Quiz.findOne({ id: attempt.quizId });
-        if (quiz) {
-             const totalPoints = quiz.questions.reduce((sum, q) => sum + q.points, 0);
-             attempt.percentage = totalPoints > 0 ? Math.round((attempt.score / totalPoints) * 100) : 0;
-             attempt.passed = attempt.percentage >= (quiz.passingScore ?? 70);
+        attempt.answers = updatedAnswers;
+        attempt.markModified('answers');
+        attempt.markModified('feedback');
+
+        const totalPoints = questionsList.reduce((sum, q) => sum + (Number(q?.points) || 1), 0);
+        if (totalPoints > 0) {
+            attempt.percentage = Math.min(100, Math.round((attempt.score / totalPoints) * 100));
         }
-        
+        const passingScore = quiz?.passingScore ?? 70;
+        attempt.passed = attempt.percentage >= passingScore;
+
         await attempt.save();
+
+        // Sync student score & reward delta if Admin review increased their score or flipped Passed
+        const scoreDelta = attempt.score - previousScore;
+        if (attempt.userId) {
+            const student = await User.findOne({ userId: attempt.userId });
+            if (student) {
+                if (scoreDelta > 0 && student.role !== 'admin') {
+                    student.totalScore = (student.totalScore || 0) + scoreDelta;
+                }
+                if (!wasPassedBefore && attempt.passed && quiz) {
+                    const extraXp = Math.max(0, (quiz.xpReward || 50) - 10);
+                    const extraCoins = Math.max(0, (quiz.coinsReward || 10) - 2);
+                    student.xp = (student.xp || 0) + extraXp;
+                    student.coins = (student.coins || 0) + extraCoins;
+                    student.level = 1 + Math.floor((student.xp || 0) / 1000);
+                }
+                await student.save();
+            }
+
+            createAndSendNotification(req.app, {
+                recipientId: attempt.userId,
+                recipientRole: 'student',
+                senderId: req.user?.userId || 'admin',
+                senderName: req.user?.name || 'Administrator',
+                type: attempt.passed ? 'request_approved' : 'system',
+                title: `Quiz Review Complete: ${attempt.quizTitle}`,
+                message: `Your written response in "${attempt.quizTitle}" was reviewed! Final score: ${attempt.percentage}% (${attempt.score} pts).`,
+                link: `/attempts/${encodeURIComponent(attempt.attemptId)}/inspect`,
+                skipEmail: true,
+                metadata: { attemptId: attempt.attemptId, quizId: attempt.quizId }
+            }).catch(() => {});
+        }
+
         res.json(attempt);
     } catch (error) {
         res.status(500).json({ message: 'Error submitting review', error: error.message });

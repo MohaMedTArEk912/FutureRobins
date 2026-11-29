@@ -120,22 +120,23 @@ export const createTrackRequest = async (req, res) => {
 
     await newRequest.save();
 
-    // Notify admins via persistent notification and socket
+    // Notify ONLY administrators via role-scoped notification and admin socket room
     await createAndSendNotification(req.app, {
       recipientId: 'all',
+      recipientRole: 'admin',
       senderId: userId,
       senderName: user.name || userId,
-      type: 're_request',
+      type: 'track_request',
       title: 'New Track Access Request',
       message: `${user.name || userId} submitted a request to unlock "${subject.title}".`,
       note: newRequest.reason,
-      link: '/admin',
+      link: '/admin?tab=track-requests',
       metadata: { requestId: newRequest.requestId, subjectId: subjectIdStr, userId }
     });
 
     const io = req.app.get('io');
     if (io) {
-      io.emit('track_request_created', {
+      io.to('role:admin').emit('track_request_created', {
         requestId: newRequest.requestId,
         userId: newRequest.userId,
         userName: newRequest.userName,
@@ -194,22 +195,23 @@ export const reRequestTrackAccess = async (req, res) => {
 
     await request.save();
 
-    // Create notification for admins
+    // Create notification strictly for administrators
     await createAndSendNotification(req.app, {
       recipientId: 'all',
+      recipientRole: 'admin',
       senderId: userId,
       senderName: request.userName || userId,
       type: 're_request',
       title: 'Track Request Re-submitted',
       message: `${request.userName} re-submitted their access request for "${request.subjectTitle}".`,
       note: noteText,
-      link: '/admin',
+      link: '/admin?tab=track-requests',
       metadata: { requestId: request.requestId, subjectId: request.subjectId, userId }
     });
 
     const io = req.app.get('io');
     if (io) {
-      io.emit('track_request_created', {
+      io.to('role:admin').emit('track_request_created', {
         requestId: request.requestId,
         userId: request.userId,
         userName: request.userName,
@@ -312,6 +314,7 @@ export const approveTrackRequest = async (req, res) => {
       // Create persistent notification for student
       await createAndSendNotification(req.app, {
         recipientId: request.userId,
+        recipientRole: 'student',
         senderId: adminId || 'admin',
         senderName: req.user?.name || 'Administrator',
         type: 'request_approved',
@@ -382,6 +385,7 @@ export const rejectTrackRequest = async (req, res) => {
     // Create persistent notification for student with the admin's note
     await createAndSendNotification(req.app, {
       recipientId: request.userId,
+      recipientRole: 'student',
       senderId: adminId || 'admin',
       senderName: req.user?.name || 'Administrator',
       type: 'request_rejected',

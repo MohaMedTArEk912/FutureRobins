@@ -65,12 +65,8 @@ const DashboardPage: React.FC = () => {
                 user={currentUser}
                 skillTracks={safeSkillTracks}
                 quizzes={safeQuizzes}
-                onRefreshUser={async () => {
-                    await Promise.all([refreshUser(), refreshData()]);
-                }}
                 onLogout={logout}
                 onSelectQuiz={handleSelectQuiz}
-                onViewProfile={handleViewProfile}
             />
         );
     }

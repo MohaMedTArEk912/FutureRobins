@@ -344,7 +344,6 @@ export const NoirSnakeGameOverlay: React.FC = () => {
             engine.destroy();
             engineRef.current = null;
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // Recompute canvas bottom safe inset whenever touch D-pad visibility toggles

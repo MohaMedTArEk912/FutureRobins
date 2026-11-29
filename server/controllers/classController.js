@@ -280,6 +280,21 @@ export const createClan = async (req, res) => {
     clanCache.invalidateClan(newClan.clanId);
     evaluateAndAwardBadges(assignedTeacherId).catch(() => {});
 
+    // Notify assigned teacher in Teacher Studio when an admin creates a class for them
+    if (assignedTeacherId && assignedTeacherId !== userId) {
+      createAndSendNotification(req.app, {
+        recipientId: assignedTeacherId,
+        recipientRole: 'teacher',
+        senderId: userId,
+        senderName: caller.name || 'Administrator',
+        type: 'class_assigned',
+        title: `New Class Assigned: ${newClan.name}`,
+        message: `${caller.name || 'An administrator'} assigned you as the teacher of "${newClan.name}" [${newClan.tag}].`,
+        link: `/teacher?section=my_classes&classId=${encodeURIComponent(newClan.clanId)}`,
+        metadata: { clanId: newClan.clanId, clanName: newClan.name, trackId: resolvedTrackId }
+      }).catch(() => {});
+    }
+
     res.status(201).json(newClan);
   } catch (error) {
     res.status(500).json({ message: 'Error creating class', error: error.message });
@@ -519,6 +534,23 @@ export const joinClan = async (req, res) => {
       clan.activeJoinRequests.push({ userId });
       await clan.save();
       clanCache.invalidateClan(clanId);
+
+      // Notify the class teacher strictly in their Teacher Studio inbox
+      if (clan.leaderId && clan.leaderId !== userId) {
+        createAndSendNotification(req.app, {
+          recipientId: clan.leaderId,
+          recipientRole: 'teacher',
+          senderId: userId,
+          senderName: user.name || userId,
+          type: 'class_join_request',
+          title: `Class Join Request: ${clan.name}`,
+          message: `${user.name || userId} requested to join "${clan.name}" [${clan.tag}].`,
+          link: `/teacher?section=students&classId=${encodeURIComponent(clan.clanId)}`,
+          skipEmail: true,
+          metadata: { clanId: clan.clanId, clanName: clan.name, studentId: userId }
+        }).catch(() => {});
+      }
+
       return res.json({ message: 'Join request sent', requestSent: true });
     }
 
@@ -740,15 +772,16 @@ export const inviteToClan = async (req, res) => {
 
     await targetUser.save();
 
-    // Send in-app notification + socket alert
+    // Send in-app notification + socket alert strictly for the invited student
     await createAndSendNotification(req.app, {
       recipientId: targetUserId,
+      recipientRole: 'student',
       senderId: userId,
       senderName: req.user?.name || 'Teacher',
       type: 'class_invite',
       title: `Class Invitation: ${clan.name}`,
       message: `${req.user?.name || 'Your teacher'} invited you to join "${clan.name}" [${clan.tag}]`,
-      link: '/clans',
+      link: '/classes',
       metadata: {
         clanId: clan.clanId,
         clanName: clan.name,
@@ -827,6 +860,21 @@ export const respondToClanInvite = async (req, res) => {
         const finishedIds = clan.completedSessions.map(s => s.moduleId).filter(Boolean);
         unlockModulesForStudents([userId], clan.trackId, finishedIds).catch(() => {});
       }
+
+      if (clan.leaderId && clan.leaderId !== userId) {
+        createAndSendNotification(req.app, {
+          recipientId: clan.leaderId,
+          recipientRole: 'teacher',
+          senderId: userId,
+          senderName: user.name || userId,
+          type: 'class_member_joined',
+          title: `Student Accepted Invite: ${clan.name}`,
+          message: `${user.name || userId} accepted your invitation and joined "${clan.name}".`,
+          link: `/teacher?section=students&classId=${encodeURIComponent(clan.clanId)}`,
+          skipEmail: true,
+          metadata: { clanId: clan.clanId, clanName: clan.name, studentId: userId }
+        }).catch(() => {});
+      }
     }
 
     // Remove invite regardless of accept/reject
@@ -888,6 +936,22 @@ export const handleJoinRequest = async (req, res) => {
     clan.activeJoinRequests.splice(requestIndex, 1);
     await clan.save();
     clanCache.invalidateClan(clanId);
+
+    // Notify student of approval or decline in their student inbox
+    createAndSendNotification(req.app, {
+      recipientId: targetUserId,
+      recipientRole: 'student',
+      senderId: userId,
+      senderName: req.user?.name || 'Teacher',
+      type: accept ? 'request_approved' : 'request_rejected',
+      title: accept ? `Class Request Approved: ${clan.name}` : `Class Request Declined: ${clan.name}`,
+      message: accept
+        ? `You have been enrolled in "${clan.name}" [${clan.tag}]. Open your class hub to view sessions and homework!`
+        : `Your request to join "${clan.name}" [${clan.tag}] was declined by the class teacher.`,
+      link: '/classes',
+      skipEmail: true,
+      metadata: { clanId: clan.clanId, clanName: clan.name }
+    }).catch(() => {});
 
     res.json({ message: accept ? 'Request accepted' : 'Request rejected' });
   } catch (error) {
@@ -1349,6 +1413,21 @@ export const joinClassByInvite = async (req, res) => {
     clanCache.invalidateClan(clan.clanId);
     evaluateAndAwardBadges(userId).catch(() => {});
 
+    if (clan.leaderId && clan.leaderId !== userId) {
+      createAndSendNotification(req.app, {
+        recipientId: clan.leaderId,
+        recipientRole: 'teacher',
+        senderId: userId,
+        senderName: user.name || userId,
+        type: 'class_member_joined',
+        title: `New Student Joined: ${clan.name}`,
+        message: `${user.name || userId} joined "${clan.name}" via your class invite link.`,
+        link: `/teacher?section=students&classId=${encodeURIComponent(clan.clanId)}`,
+        skipEmail: true,
+        metadata: { clanId: clan.clanId, clanName: clan.name, studentId: userId }
+      }).catch(() => {});
+    }
+
     res.json({ message: `Joined ${clan.name} successfully!`, clan });
   } catch (error) {
     res.status(500).json({ message: 'Error joining class via invite link', error: error.message });
@@ -1428,6 +1507,20 @@ export const setClassTrack = async (req, res) => {
     const firstModId = track.modules?.[0]?.moduleId;
     if (studentIds.length && firstModId) {
       await unlockModulesForStudents(studentIds, track.trackId, [firstModId]).catch(() => {});
+    }
+
+    if (clan.leaderId && clan.leaderId !== userId) {
+      createAndSendNotification(req.app, {
+        recipientId: clan.leaderId,
+        recipientRole: 'teacher',
+        senderId: userId,
+        senderName: req.user?.name || 'Administrator',
+        type: 'class_assigned',
+        title: `Curriculum Assigned: ${track.title}`,
+        message: `Track "${track.title}" has been assigned to your class "${clan.name}".`,
+        link: `/teacher?section=sessions&classId=${encodeURIComponent(clan.clanId)}`,
+        metadata: { clanId: clan.clanId, clanName: clan.name, trackId: track.trackId }
+      }).catch(() => {});
     }
 
     res.json({ message: `Track "${track.title}" assigned to class`, clan, track });
@@ -1511,6 +1604,7 @@ export const toggleClassSession = async (req, res) => {
         await Promise.all(studentIds.map(studentId =>
           createAndSendNotification(req.app, {
             recipientId: studentId,
+            recipientRole: 'student',
             senderId: userId,
             senderName: req.user?.name || 'Teacher',
             type: moduleQuizIds.length > 0 ? 'homework_alert' : 'system',
@@ -1857,6 +1951,7 @@ export const sendHomeworkAlert = async (req, res) => {
     await Promise.all(resolvedTargetIds.map(async (studentId) => {
       await createAndSendNotification(req.app, {
         recipientId: studentId,
+        recipientRole: 'student',
         senderId: userId,
         senderName: req.user?.name || 'Teacher',
         type: 'homework_alert',

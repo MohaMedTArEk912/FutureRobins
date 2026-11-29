@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import type {
   UserData,
   DailyCompilerChallenge,
@@ -139,7 +139,7 @@ const DailyChallenge: React.FC<DailyChallengeProps> = ({ user, onUserUpdate }) =
   /**
    * Load challenge for today or a specific date
    */
-  const loadChallenge = async (dateStr?: string | null) => {
+  const loadChallenge = useCallback(async (dateStr?: string | null) => {
     const reqId = ++loadRequestIdRef.current;
     try {
       setLoadingChallenge(true);
@@ -199,12 +199,12 @@ const DailyChallenge: React.FC<DailyChallengeProps> = ({ user, onUserUpdate }) =
         setInitialLoading(false);
       }
     }
-  };
+  }, [user.userId]);
 
   /**
    * Fetch calendar data for the active month and year
    */
-  const fetchCalendar = async (month: number, year: number) => {
+  const fetchCalendar = useCallback(async (month: number, year: number) => {
     try {
       setCalendarLoading(true);
       const res = await api.getDailyChallengeCalendar(user.userId, month, year) as DailyChallengeCalendarResponse;
@@ -214,17 +214,17 @@ const DailyChallenge: React.FC<DailyChallengeProps> = ({ user, onUserUpdate }) =
     } finally {
       setCalendarLoading(false);
     }
-  };
+  }, [user.userId]);
 
   // Initial load: today's challenge
   useEffect(() => {
-    loadChallenge(null);
-  }, [user.userId]);
+    void loadChallenge(null);
+  }, [loadChallenge]);
 
   // Load calendar whenever month/year changes
   useEffect(() => {
-    fetchCalendar(calendarMonth, calendarYear);
-  }, [user.userId, calendarMonth, calendarYear]);
+    void fetchCalendar(calendarMonth, calendarYear);
+  }, [fetchCalendar, calendarMonth, calendarYear]);
 
   // Derived properties
   const isArchived = Boolean(challenge?.isArchived || (selectedDate && selectedDate !== todayDateString));

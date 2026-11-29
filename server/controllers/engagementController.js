@@ -1422,13 +1422,28 @@ export const requestJoinTournament = async (req, res) => {
     t.participants.push(newParticipant);
     await t.save();
 
-    // Notify admin via socket
+    // Notify admin via socket & persistent admin-scoped notification if approval is required
     const io = req.app.get('io');
     if (io) {
       io.to(`tournament_admin_${id}`).emit('tournament_join_requested', {
         tournamentId: id,
         participant: newParticipant
       });
+    }
+
+    if (status === 'pending') {
+      createAndSendNotification(req.app, {
+        recipientId: 'all',
+        recipientRole: 'admin',
+        senderId: userId,
+        senderName: userName,
+        type: 'tournament_request',
+        title: `Tournament Join Request: ${t.name}`,
+        message: `${userName} requested approval to join "${t.name}".`,
+        link: '/admin?tab=tournaments',
+        skipEmail: true,
+        metadata: { tournamentId: id, tournamentName: t.name, userId }
+      }).catch(() => {});
     }
 
     res.json({
@@ -2024,6 +2039,7 @@ export const inviteToTournament = async (req, res) => {
 
       await createAndSendNotification(req.app, {
         recipientId: 'all',
+        recipientRole: 'student',
         senderId,
         senderName,
         type: 'tournament_invite',
@@ -2068,6 +2084,7 @@ export const inviteToTournament = async (req, res) => {
       recipients.map((recipientId) =>
         createAndSendNotification(req.app, {
           recipientId,
+          recipientRole: 'student',
           senderId,
           senderName,
           type: 'tournament_invite',

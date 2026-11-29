@@ -11,10 +11,6 @@ interface TeacherWorkspaceContextType {
     activeSection: TeacherSectionId;
     setActiveSection: React.Dispatch<React.SetStateAction<TeacherSectionId>>;
     navigateToSection: (section: TeacherSectionId, preferredClassId?: string) => void;
-    sidebarCollapsed: boolean;
-    setSidebarCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
-    mobileDrawerOpen: boolean;
-    setMobileDrawerOpen: React.Dispatch<React.SetStateAction<boolean>>;
     myClasses: ClassSummary[];
     setMyClasses: React.Dispatch<React.SetStateAction<ClassSummary[]>>;
     loadingClasses: boolean;
@@ -75,9 +71,6 @@ export const TeacherWorkspaceProvider: React.FC<{ children: ReactNode }> = ({ ch
             // ignore storage errors
         }
     }, [activeSection]);
-
-    const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-    const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
     const [myClasses, setMyClasses] = useState<ClassSummary[]>([]);
     const [loadingClasses, setLoadingClasses] = useState(false);
@@ -165,12 +158,41 @@ export const TeacherWorkspaceProvider: React.FC<{ children: ReactNode }> = ({ ch
             setSelectedClassId(preferredClassId);
         }
         setActiveSection(section);
-        setMobileDrawerOpen(false);
         const onDashboard = location.pathname === '/' || location.pathname === '/dashboard' || location.pathname === '/teacher';
         if (!onDashboard) {
             navigate('/');
         }
     }, [location.pathname, navigate]);
+
+    // Honor deep-link query params from Teacher Studio notifications (e.g. /teacher?section=students&classId=...)
+    useEffect(() => {
+        if (!isTeacher || !location.search) return;
+        const params = new URLSearchParams(location.search);
+        const rawSection = params.get('section');
+        const rawClassId = params.get('classId');
+        const validSection = rawSection && ALLOWED_TEACHER_SECTIONS.includes(rawSection as TeacherSectionId)
+            ? (rawSection as TeacherSectionId)
+            : null;
+        if (!validSection && !rawClassId) return;
+
+        if (validSection) params.delete('section');
+        if (rawClassId) params.delete('classId');
+        const cleanSearch = params.toString();
+
+        let cancelled = false;
+        void Promise.resolve().then(() => {
+            if (cancelled) return;
+            if (validSection) setActiveSection(validSection);
+            if (rawClassId) setSelectedClassId(rawClassId);
+            navigate(
+                { pathname: location.pathname === '/teacher' ? '/' : location.pathname, search: cleanSearch ? `?${cleanSearch}` : '' },
+                { replace: true }
+            );
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [isTeacher, location.pathname, location.search, navigate]);
 
     return (
         <TeacherWorkspaceContext.Provider
@@ -178,10 +200,6 @@ export const TeacherWorkspaceProvider: React.FC<{ children: ReactNode }> = ({ ch
                 activeSection,
                 setActiveSection,
                 navigateToSection,
-                sidebarCollapsed,
-                setSidebarCollapsed,
-                mobileDrawerOpen,
-                setMobileDrawerOpen,
                 myClasses,
                 setMyClasses,
                 loadingClasses,

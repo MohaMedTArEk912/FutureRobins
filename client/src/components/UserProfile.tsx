@@ -337,9 +337,14 @@ const UserProfile: React.FC<UserProfileProps> = ({ user, attempts, allUsers, onB
             fetchJoinedTournaments();
         };
 
-        const handleTournamentInviteOrApproval = (payload: { type?: string; recipientId?: string }) => {
+        const handleTournamentInviteOrApproval = (payload: {
+            type?: string;
+            recipientId?: string;
+            recipientRole?: 'all' | 'student' | 'teacher' | 'admin';
+        }) => {
             if (!payload) return;
             if (payload.recipientId && payload.recipientId !== 'all' && payload.recipientId !== currentUser.userId) return;
+            if (payload.recipientRole && payload.recipientRole !== 'all' && payload.recipientRole !== 'student' && currentUser.role !== payload.recipientRole) return;
             if (payload.type === 'tournament_invite' || payload.type === 'request_approved' || payload.type === 'request_rejected') {
                 fetchJoinedTournaments();
             }
@@ -354,7 +359,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ user, attempts, allUsers, onB
             socket.off('tournament_results_revealed', handleTournamentUpdate);
             socket.off('new_notification', handleTournamentInviteOrApproval);
         };
-    }, [socket, currentUser?.userId, fetchJoinedTournaments]);
+    }, [socket, currentUser?.userId, currentUser?.role, fetchJoinedTournaments]);
 
     // Fetch default catalog badges and auto-evaluate achievements on profile mount
     useEffect(() => {

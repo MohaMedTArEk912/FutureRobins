@@ -216,6 +216,8 @@ const QuizTakingPage: React.FC = () => {
                 percentage: result.percentage,
                 timeTaken: result.timeTaken || 0,
                 answers: result.answers,
+                reviewStatus: result.reviewStatus || 'completed',
+                feedback: result.feedback || {},
                 completedAt: new Date().toISOString(),
                 passed: result.passed,
                 powerUpsUsed: result.powerUpsUsed || [],
@@ -264,14 +266,27 @@ const QuizTakingPage: React.FC = () => {
                 updateUser(userUpdates);
             }
 
-            // Attach final poolProgress, questions, and newly unlocked badges to the result
+            // Attach authoritative server/AI score, reviewStatus, feedback, poolProgress, and badges
             const finalResult: QuizResult = {
                 ...result,
+                score: typeof savedAttempt?.score === 'number' ? savedAttempt.score : result.score,
+                percentage: typeof savedAttempt?.percentage === 'number' ? savedAttempt.percentage : result.percentage,
+                passed: typeof savedAttempt?.passed === 'boolean' ? savedAttempt.passed : result.passed,
+                reviewStatus: savedAttempt?.reviewStatus || result.reviewStatus || 'completed',
+                answers: savedAttempt?.answers || result.answers,
+                feedback: (savedAttempt?.feedback as Record<string | number, string> | undefined) || result.feedback,
                 isQuestionPool: isPool,
                 poolProgress: savedAttempt.poolProgress || poolProgress || undefined,
                 attemptQuestions: activeQuiz.questions,
                 newBadges: savedAttempt.newBadges || []
             };
+
+            if (finalResult.reviewStatus === 'pending') {
+                showNotification(
+                    'info',
+                    'AI grading was unavailable for one or more written answers — sent to Admin for manual review!'
+                );
+            }
 
             // 3. If this was a tournament attempt and results are locked, navigate to tournament holding screen
             if (tournamentId) {

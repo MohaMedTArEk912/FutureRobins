@@ -26,6 +26,7 @@ interface QuizResultsProps {
 const QuizResults: React.FC<QuizResultsProps> = ({ result, quiz, user, onBackToQuizzes, onRetake }) => {
     const { isBento } = useTheme();
     const { tx } = useLanguage();
+    const isManualReviewPending = result.reviewStatus === 'pending';
     const [showReview, setShowReview] = useState(false);
     const rightPanelRef = useRef<HTMLDivElement>(null);
 
@@ -350,7 +351,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({ result, quiz, user, onBackToQ
                 <div className="flex-1 flex flex-col lg:flex-row w-full min-h-0 overflow-y-auto lg:overflow-hidden">
                     
                     {/* LEFT SIDE: Big Score Gauge Hero (Compact & Centered) */}
-                    <div className={`w-full lg:w-[38%] xl:w-[36%] flex-none flex flex-col items-center justify-center p-4 sm:p-5 lg:p-5 shrink-0 ${
+                    {!isManualReviewPending && <div className={`w-full lg:w-[38%] xl:w-[36%] flex-none flex flex-col items-center justify-center p-4 sm:p-5 lg:p-5 shrink-0 ${
                         isBento
                             ? 'bg-[#f8fafc] dark:bg-[#0a0908] border-b-2 lg:border-b-0 lg:border-r-2 border-black dark:border-white/20'
                             : 'bg-slate-50/70 dark:bg-white/[0.02] backdrop-blur-xl border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-white/[0.08]'
@@ -428,7 +429,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({ result, quiz, user, onBackToQ
                             </div>
 
                         </div>
-                    </div>
+                    </div>}
 
 
                     {/* --- RIGHT SIDE: Detailed Stats & Actions (Compact, scrollable smoothly from top when review is open) --- */}
@@ -445,6 +446,28 @@ const QuizResults: React.FC<QuizResultsProps> = ({ result, quiz, user, onBackToQ
                             showReview ? 'my-0' : 'my-auto'
                         } animate-in slide-in-from-right-8 duration-500 delay-150 fill-mode-both`}>
                             
+                            {/* Pending Admin Review Fallback Banner */}
+                            {isManualReviewPending && (
+                                <div className={`w-full p-3.5 rounded-2xl flex items-start gap-3 animate-in zoom-in-95 duration-300 ${
+                                    isBento
+                                        ? 'bg-[#fef08a] text-black border-2 border-black shadow-[3px_3px_0px_#000]'
+                                        : 'bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-200'
+                                }`}>
+                                    <Clock className="w-5 h-5 shrink-0 mt-0.5" />
+                                    <div className="min-w-0">
+                                        <div className="text-xs sm:text-sm font-black uppercase tracking-wider">
+                                            {tx('Sent to Admin for Manual Review', 'تم إرسال الإجابات للمسؤول للمراجعة')}
+                                        </div>
+                                        <p className="text-xs font-bold opacity-85 mt-0.5 leading-relaxed">
+                                            {tx(
+                                                'AI review was unavailable for one or more answers. An administrator has been notified and your score will update once graded.',
+                                                'تعذرت المراجعة بالذكاء الاصطناعي لإجابة أو أكثر. تم تنبيه المسؤول وسيتم تحديث درجتك فور مراجعتها.'
+                                            )}
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Newly Unlocked Badges Celebration */}
                             {result.newBadges && result.newBadges.length > 0 && (
                                 <div className={`w-full p-4 rounded-2xl text-center animate-in zoom-in-95 duration-500 ${
@@ -537,7 +560,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({ result, quiz, user, onBackToQ
                                 </div>
                             )}
 
-                            <div>
+                            {!isManualReviewPending && <div>
                                 <div className={`flex items-center justify-between pb-1.5 mb-2 ${
                                     isBento ? 'text-black dark:text-white border-b-2 border-black dark:border-white/20' : 'text-gray-800 dark:text-gray-200 border-b border-gray-200 dark:border-[#f5f3ec]/10'
                                 }`}>
@@ -609,7 +632,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({ result, quiz, user, onBackToQ
                                     </div>
 
                                 </div>
-                            </div>
+                            </div>}
 
                             {emailFeedback && (
                                 <div className={`p-2.5 rounded-xl text-center text-xs font-bold animate-in fade-in ${
@@ -766,10 +789,36 @@ const QuizResults: React.FC<QuizResultsProps> = ({ result, quiz, user, onBackToQ
                                     const displayExp = activeTrans?.explanation || q.explanation;
                                     const ans = result.answers[idx];
                                     const isDetailed = typeof ans === 'object' && ans !== null;
-                                    const userAnswer = isDetailed ? ans.selected : ans;
+                                    const detailedObj = isDetailed ? (ans as DetailedAnswer) : null;
+                                    const userAnswer = detailedObj ? detailedObj.selected : ans;
+                                    if (detailedObj?.pendingAdminReview) {
+                                        return (
+                                            <div
+                                                key={idx}
+                                                dir={isRtl ? 'rtl' : 'ltr'}
+                                                className={`p-5 rounded-3xl flex items-start gap-3 ${
+                                                    isBento
+                                                        ? 'bg-[#fef9c3] text-black border-3 border-black shadow-[4px_4px_0px_#000]'
+                                                        : 'bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-200'
+                                                }`}
+                                            >
+                                                <Clock className="w-5 h-5 shrink-0 mt-1" />
+                                                <div className="min-w-0">
+                                                    <p className="font-bold mb-2">
+                                                        <span className="opacity-60 mr-1.5 font-tabular">{idx + 1}.</span>
+                                                        <MathRenderer text={displayQ} inline={true} />
+                                                    </p>
+                                                    <p className="text-xs font-black uppercase tracking-wider">
+                                                        {tx('Pending Admin Review', 'بانتظار مراجعة المسؤول')}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        );
+                                    }
+                                    const aiFeedbackText = detailedObj?.aiFeedback || (result.feedback ? String(result.feedback[idx] ?? result.feedback[q.id] ?? '') : '');
                                     const textEval = q.type === 'text' ? evaluateTextAnswer(userAnswer, q.correctAnswer, 0.70) : null;
-                                    const isCorrect = isDetailed 
-                                        ? ans.isCorrect 
+                                    const isCorrect = isDetailed
+                                        ? detailedObj!.isCorrect
                                         : (textEval ? textEval.isPassed : (ans !== undefined && ans !== null && ans === q.correctAnswer));
 
                                     // Format user answer display for all 6 question types
@@ -922,6 +971,19 @@ const QuizResults: React.FC<QuizResultsProps> = ({ result, quiz, user, onBackToQ
                                                         )}
                                                     </div>
                                                     
+                                                    {aiFeedbackText && (
+                                                        <div className={`mt-3 text-xs p-3.5 rounded-2xl ${
+                                                            isBento
+                                                                ? 'bg-[#e0f2fe] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
+                                                                : 'bg-teal-500/10 border border-teal-500/25 text-teal-200'
+                                                        } ${isRtl ? 'text-right' : 'text-left'}`}>
+                                                            <span className="block mb-1 uppercase tracking-wider text-[10px] font-black">
+                                                                {tx('AI Grader Feedback', 'تقييم الذكاء الاصطناعي')}
+                                                            </span>
+                                                            <p className="font-bold leading-relaxed">{aiFeedbackText}</p>
+                                                        </div>
+                                                    )}
+
                                                     {displayExp && (
                                                         <div className={`mt-3 text-xs p-3.5 rounded-2xl ${
                                                             isBento

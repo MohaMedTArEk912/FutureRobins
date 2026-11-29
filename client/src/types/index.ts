@@ -60,6 +60,12 @@ export interface DetailedAnswer {
     selected: string | number | string[] | Record<string, string> | null | undefined;
     isCorrect: boolean;
     type: string;
+    awardedPoints?: number;
+    matchPercentage?: number;
+    aiReviewed?: boolean;
+    aiFeedback?: string;
+    pendingAdminReview?: boolean;
+    adminReviewed?: boolean;
 }
 
 export type AttemptAnswers = Record<string | number, DetailedAnswer | string | number | null | undefined>;
@@ -273,6 +279,7 @@ export interface QuizResult {
     answers: AttemptAnswers;
     passed: boolean;
     reviewStatus?: 'completed' | 'pending' | 'reviewed';
+    feedback?: Record<string | number, string>;
     powerUpsUsed?: string[];
     isQuestionPool?: boolean;
     poolProgress?: PoolProgressData;
@@ -1165,12 +1172,31 @@ export interface GeneratedQuestion {
     correctAnswer: number;
 }
 
+export type NotificationTypeSlug =
+    | 'new_quiz'
+    | 'request_approved'
+    | 'request_rejected'
+    | 're_request'
+    | 'track_request'
+    | 'review_pending'
+    | 'class_join_request'
+    | 'class_member_joined'
+    | 'class_assigned'
+    | 'tournament_request'
+    | 'system'
+    | 'challenge'
+    | 'badge'
+    | 'tournament_invite'
+    | 'homework_alert'
+    | 'class_invite';
+
 export interface AppNotification {
     notificationId: string;
     recipientId: string;
+    recipientRole?: 'all' | 'student' | 'teacher' | 'admin';
     senderId?: string;
     senderName?: string;
-    type: 'new_quiz' | 'request_approved' | 'request_rejected' | 're_request' | 'system' | 'challenge' | 'badge' | 'tournament_invite' | 'homework_alert' | 'class_invite';
+    type: NotificationTypeSlug;
     title: string;
     message: string;
     note?: string;

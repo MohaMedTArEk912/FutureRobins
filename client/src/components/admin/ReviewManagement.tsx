@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Check, BookOpen } from 'lucide-react';
+import { Check, BookOpen, Clock } from 'lucide-react';
 import Avatar from '../Avatar.tsx';
-import type { AttemptData, Quiz, UserData } from '../../types/index.ts';
+import type { AttemptData, Quiz, UserData, DetailedAnswer } from '../../types/index.ts';
 import { api } from '../../lib/api.ts';
 import { useTheme } from '../../context/ThemeContext.tsx';
 import { useLanguage } from '../../context/LanguageContext.tsx';
@@ -15,55 +15,94 @@ interface ReviewManagementProps {
     onNotification: (type: 'success' | 'error', message: string) => void;
 }
 
-const ReviewManagement: React.FC<ReviewManagementProps> = ({ currentUser, users, quizzes, pendingReviews, onRefresh, onNotification }) => {
+const ReviewManagement: React.FC<ReviewManagementProps> = ({
+    currentUser,
+    users,
+    quizzes,
+    pendingReviews,
+    onRefresh,
+    onNotification
+}) => {
     const { isBento } = useTheme();
     const { tx } = useLanguage();
     const [reviewingAttempt, setReviewingAttempt] = useState<AttemptData | null>(null);
     const [reviewFeedback, setReviewFeedback] = useState<Record<number, string>>({});
-    const [reviewScores, setReviewScores] = useState<Record<string, number>>({});
+    const [questionScores, setQuestionScores] = useState<Record<number, number>>({});
+    const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
     const getQuizForAttempt = (attempt: AttemptData) => {
         return quizzes.find((q) => q.id === attempt.quizId || q._id === attempt.quizId);
     };
 
     const reviewQuestions = reviewingAttempt
-        ? Array.isArray(getQuizForAttempt(reviewingAttempt)?.questions)
-            ? getQuizForAttempt(reviewingAttempt)!.questions
-            : []
+        ? (Array.isArray(reviewingAttempt.attemptQuestions) && reviewingAttempt.attemptQuestions.length > 0
+            ? reviewingAttempt.attemptQuestions
+            : Array.isArray(getQuizForAttempt(reviewingAttempt)?.questions)
+                ? getQuizForAttempt(reviewingAttempt)!.questions
+                : [])
         : [];
 
+    const openAttemptForReview = (attempt: AttemptData) => {
+        const qs = Array.isArray(attempt.attemptQuestions) && attempt.attemptQuestions.length > 0
+            ? attempt.attemptQuestions
+            : (getQuizForAttempt(attempt)?.questions || []);
+
+        const initialScores: Record<number, number> = {};
+        const initialFb: Record<number, string> = {};
+        qs.forEach((q, idx) => {
+            const ans = attempt.answers?.[idx] ?? attempt.answers?.[q.id];
+            const isObj = typeof ans === 'object' && ans !== null;
+            const detailed = isObj ? (ans as DetailedAnswer) : null;
+            if (q.type === 'text' || q.isCompiler || q.type === 'compiler' || detailed?.pendingAdminReview) {
+                initialScores[idx] = typeof detailed?.awardedPoints === 'number'
+                    ? detailed.awardedPoints
+                    : (detailed?.isCorrect ? (q.points || 1) : 0);
+                const existingFb = attempt.feedback && typeof attempt.feedback === 'object'
+                    ? String((attempt.feedback as Record<string | number, unknown>)[idx] ?? '')
+                    : '';
+                if (existingFb) initialFb[idx] = existingFb;
+            }
+        });
+        setQuestionScores(initialScores);
+        setReviewFeedback(initialFb);
+        setReviewingAttempt(attempt);
+    };
+
     const handleReviewSubmit = async () => {
-        if (!reviewingAttempt) return;
-        const additionalPoints = Object.values(reviewScores).reduce((sum, score) => sum + score, 0);
+        if (!reviewingAttempt || isSubmittingReview) return;
+        setIsSubmittingReview(true);
 
         try {
             await api.submitReview(
                 reviewingAttempt.attemptId,
                 {
                     feedback: reviewFeedback,
-                    scoreAdjustment: additionalPoints
+                    questionScores
                 },
                 currentUser.userId
             );
 
             setReviewingAttempt(null);
             setReviewFeedback({});
-            setReviewScores({});
-            onNotification('success', 'Review submitted successfully');
+            setQuestionScores({});
+            onNotification('success', 'Review submitted and student score updated!');
             await Promise.resolve(onRefresh());
         } catch (error) {
             console.error('Submit review error:', error);
             onNotification('error', 'Failed to submit review');
+        } finally {
+            setIsSubmittingReview(false);
         }
     };
 
-    const totalAdjustment = Object.values(reviewScores).reduce((a, b) => a + b, 0);
+    const totalAwardedOpenPoints = Object.values(questionScores).reduce((a, b) => a + b, 0);
+    const showEmptyState = pendingReviews.length === 0 && !reviewingAttempt;
 
     return (
-        <div className="space-y-4 animate-in fade-in duration-500">
-            {pendingReviews.length === 0 && !reviewingAttempt ? (
+        <div className={`animate-in fade-in duration-300 ${showEmptyState ? 'flex grow flex-col' : 'space-y-4'}`}>
+            {showEmptyState ? (
                 <div
-                    className={`py-20 px-6 text-center ${
+                    className={`flex grow flex-col items-center justify-center p-6 text-center ${
                         isBento
                             ? 'bg-white rounded-2xl border-[2.5px] border-black shadow-[5px_5px_0px_#000]'
                             : 'bg-white/60 dark:bg-[#1c1917]/60 backdrop-blur-xl rounded-[2.5rem] border border-white/20 dark:border-white/5 shadow-sm'
@@ -83,17 +122,16 @@ const ReviewManagement: React.FC<ReviewManagementProps> = ({ currentUser, users,
                             isBento ? 'text-black' : 'text-gray-500 dark:text-gray-400'
                         }`}
                     >
-                        {tx('All caught up! No pending reviews.', 'كل المراجعات خالصة! مفيش مراجعات معلقة.')}
+                        {tx('All caught up! AI graded all submissions.', 'كل المراجعات مكتملة! لا توجد إجابات معلقة.')}
                     </p>
                 </div>
             ) : reviewingAttempt ? (
                 <div className="space-y-6">
-                    {/* Header Workspace */}
                     <div
                         className={`flex flex-col sm:flex-row justify-between items-center p-5 sm:p-6 sticky top-2 z-20 ${
                             isBento
                                 ? 'bg-white rounded-2xl border-[3px] border-black shadow-[6px_6px_0px_#000]'
-                                : 'bg-white/70 dark:bg-[#1c1917]/70 backdrop-blur-3xl rounded-3xl border border-white/20 dark:border-white/5 shadow-2xl'
+                                : 'bg-white/90 dark:bg-[#1c1917]/95 backdrop-blur-3xl rounded-3xl border border-white/20 dark:border-white/10 shadow-2xl'
                         }`}
                     >
                         <div className="flex items-center gap-4 mb-4 sm:mb-0">
@@ -124,24 +162,25 @@ const ReviewManagement: React.FC<ReviewManagementProps> = ({ currentUser, users,
                                         {reviewingAttempt.userName || 'Student'}
                                     </span>
                                 </h3>
-                                <p className={`text-xs font-bold uppercase tracking-widest ${isBento ? 'text-slate-700' : 'text-gray-400 dark:text-gray-500'}`}>
-                                    Quiz: {getQuizForAttempt(reviewingAttempt)?.title || 'Quiz'}
+                                <p className={`text-xs font-bold uppercase tracking-widest ${isBento ? 'text-slate-700' : 'text-gray-400'}`}>
+                                    {reviewingAttempt.quizTitle || getQuizForAttempt(reviewingAttempt)?.title || 'Quiz'}
                                 </p>
                             </div>
                         </div>
 
                         <div className="flex items-center gap-3 w-full sm:w-auto">
                             <div
-                                className={`px-5 py-2.5 rounded-2xl text-center flex-1 sm:flex-none ${
+                                className={`px-4 py-2 rounded-2xl text-center flex-1 sm:flex-none ${
                                     isBento
                                         ? 'bg-[#fef9c3] border-2 border-black shadow-[2px_2px_0px_#000]'
-                                        : 'bg-gray-50 dark:bg-black/20 border border-white/10'
+                                        : 'bg-gray-50 dark:bg-black/30 border border-white/10'
                                 }`}
                             >
-                                <div className={`text-[10px] font-black uppercase tracking-[0.2em] mb-0.5 ${isBento ? 'text-black' : 'text-gray-400'}`}>Adjustment</div>
-                                <div className={`text-lg font-black ${isBento ? 'text-black' : totalAdjustment >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                                    {totalAdjustment > 0 ? '+' : ''}
-                                    {totalAdjustment} pts
+                                <div className={`text-[10px] font-black uppercase tracking-wider ${isBento ? 'text-black' : 'text-gray-400'}`}>
+                                    Awarded
+                                </div>
+                                <div className={`text-base font-black ${isBento ? 'text-black' : 'text-emerald-400'}`}>
+                                    {totalAwardedOpenPoints} pts
                                 </div>
                             </div>
                             <button
@@ -157,121 +196,162 @@ const ReviewManagement: React.FC<ReviewManagementProps> = ({ currentUser, users,
                             </button>
                             <button
                                 type="button"
+                                disabled={isSubmittingReview}
                                 onClick={() => void handleReviewSubmit()}
-                                className={`btn-unstyled flex-1 sm:flex-none px-7 py-3 font-black text-xs uppercase tracking-[0.1em] transition-all cursor-pointer ${
+                                className={`btn-unstyled flex-1 sm:flex-none px-6 py-3 font-black text-xs uppercase tracking-wider transition-all cursor-pointer disabled:opacity-50 ${
                                     isBento
                                         ? 'bg-[#bef264] hover:bg-[#a3e635] text-black rounded-xl border-2 border-black shadow-[3px_3px_0px_#000]'
                                         : 'bg-teal-600 text-white rounded-2xl shadow-lg shadow-teal-500/30 hover:-translate-y-0.5'
                                 }`}
                             >
-                                {tx('Submit Review', 'اعتماد المراجعة')}
+                                {isSubmittingReview ? tx('Saving...', 'جاري الحفظ...') : tx('Submit Review', 'اعتماد المراجعة')}
                             </button>
                         </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-4">
                         {reviewQuestions.map((q, idx) => {
-                            if (q.type !== 'text') return null;
-                            const ans = reviewingAttempt.answers?.[q.id];
+                            const ans = reviewingAttempt.answers?.[idx] ?? reviewingAttempt.answers?.[q.id];
+                            const detailed = (typeof ans === 'object' && ans !== null) ? (ans as DetailedAnswer) : null;
+                            const isOpenQuestion = q.type === 'text' || q.isCompiler || q.type === 'compiler' || Boolean(detailed?.pendingAdminReview);
+                            if (!isOpenQuestion) return null;
+
+                            const maxPts = q.points || 1;
+                            const studentText = detailed && 'selected' in detailed
+                                ? (detailed.selected !== undefined && detailed.selected !== null ? String(detailed.selected) : '')
+                                : (ans !== undefined && ans !== null ? String(ans) : '');
+                            const expectedText = q.compilerConfig?.referenceCode
+                                || (Array.isArray(q.correctAnswer) ? q.correctAnswer.join(' / ') : (q.correctAnswer !== undefined && q.correctAnswer !== null ? String(q.correctAnswer) : ''));
 
                             return (
                                 <div
-                                    key={q.id}
-                                    className={`p-6 space-y-5 group transition-all ${
+                                    key={q.id ?? idx}
+                                    className={`p-6 space-y-5 transition-all ${
                                         isBento
                                             ? 'bg-white rounded-2xl border-[2.5px] border-black shadow-[5px_5px_0px_#000]'
-                                            : 'bg-white/60 dark:bg-[#1c1917]/60 backdrop-blur-xl rounded-[2.5rem] border border-white/20 dark:border-white/5 shadow-sm hover:shadow-xl'
+                                            : 'bg-white/60 dark:bg-[#1c1917]/60 backdrop-blur-xl rounded-[2rem] border border-white/20 dark:border-white/10 shadow-sm'
                                     }`}
                                 >
                                     <div className="flex justify-between items-start gap-3">
                                         <div className="flex-1">
-                                            <div className="flex items-center gap-2 mb-2">
-                                                <span
-                                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${
-                                                        isBento
-                                                            ? 'bg-[#fed7aa] text-black border border-black'
-                                                            : 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20'
-                                                    }`}
-                                                >
-                                                    Quest {idx + 1}
+                                            <div className="flex items-center gap-2 mb-2 flex-wrap">
+                                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${
+                                                    isBento
+                                                        ? 'bg-[#fed7aa] text-black border border-black'
+                                                        : 'bg-teal-500/10 text-teal-400 border border-teal-500/20'
+                                                }`}>
+                                                    Q{idx + 1}
                                                 </span>
-                                                <span
-                                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${
-                                                        isBento
-                                                            ? 'bg-[#bae6fd] text-black border border-black'
-                                                            : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20'
-                                                    }`}
-                                                >
-                                                    Open Text
+                                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${
+                                                    isBento
+                                                        ? 'bg-[#bae6fd] text-black border border-black'
+                                                        : 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
+                                                }`}>
+                                                    {q.isCompiler || q.type === 'compiler' ? 'Code Solution' : 'Written Answer'}
+                                                </span>
+                                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest flex items-center gap-1 ${
+                                                    isBento
+                                                        ? 'bg-[#fef08a] text-black border border-black'
+                                                        : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                                }`}>
+                                                    <Clock className="w-3 h-3" />
+                                                    <span>AI Fallback</span>
                                                 </span>
                                             </div>
-                                            <p className={`text-lg font-black leading-tight tracking-tight uppercase ${isBento ? 'text-black' : 'text-gray-900 dark:text-white'}`}>{q.question}</p>
+                                            <p className={`text-base sm:text-lg font-black leading-snug ${isBento ? 'text-black' : 'text-gray-900 dark:text-white'}`}>
+                                                {q.question}
+                                            </p>
                                         </div>
-                                        <div
-                                            className={`flex flex-col items-center p-2 rounded-2xl min-w-[70px] ${
-                                                isBento
-                                                    ? 'bg-[#fef08a] border-2 border-black shadow-[2px_2px_0px_#000]'
-                                                    : 'bg-gray-50 dark:bg-black/20 border border-white/5'
-                                            }`}
-                                        >
-                                            <span className={`text-[10px] font-black uppercase tracking-widest ${isBento ? 'text-black' : 'text-gray-400'}`}>Points</span>
-                                            <span className={`text-lg font-black ${isBento ? 'text-black' : 'text-indigo-500'}`}>{q.points || 1}</span>
+                                        <div className={`flex flex-col items-center p-2.5 rounded-2xl min-w-[72px] ${
+                                            isBento
+                                                ? 'bg-[#fef08a] border-2 border-black shadow-[2px_2px_0px_#000]'
+                                                : 'bg-gray-50 dark:bg-black/30 border border-white/10'
+                                        }`}>
+                                            <span className={`text-[10px] font-black uppercase ${isBento ? 'text-black' : 'text-gray-400'}`}>Max</span>
+                                            <span className={`text-lg font-black ${isBento ? 'text-black' : 'text-indigo-400'}`}>{maxPts}</span>
                                         </div>
                                     </div>
 
                                     <div className="space-y-2">
-                                        <label className={`text-[10px] font-black uppercase tracking-[0.2em] ms-1 ${isBento ? 'text-black' : 'text-gray-400'}`}>Student Response</label>
-                                        <div
-                                            className={`p-5 rounded-2xl font-bold text-sm leading-relaxed ${
-                                                isBento
-                                                    ? 'bg-[#f5f3ec] border-2 border-black text-black'
-                                                    : 'bg-gray-50/50 dark:bg-[#0a0908]/50 text-gray-900 dark:text-gray-100 border-2 border-indigo-500/5 shadow-inner'
-                                            }`}
-                                        >
-                                            {(() => {
-                                                if (typeof ans === 'object' && ans !== null) {
-                                                    return 'selected' in ans && ans.selected !== undefined ? String(ans.selected) : JSON.stringify(ans);
-                                                }
-                                                return ans || <span className="opacity-60 italic">No answer provided by students.</span>;
-                                            })()}
-                                        </div>
+                                        <label className={`text-[10px] font-black uppercase tracking-widest block ${isBento ? 'text-black' : 'text-gray-400'}`}>
+                                            Student Response
+                                        </label>
+                                        <pre className={`p-4 rounded-2xl font-mono text-xs sm:text-sm whitespace-pre-wrap break-words ${
+                                            isBento
+                                                ? 'bg-[#f5f3ec] border-2 border-black text-black'
+                                                : 'bg-[#0a0908]/70 text-gray-100 border border-white/10'
+                                        }`}>
+                                            {studentText || 'No answer provided.'}
+                                        </pre>
                                     </div>
 
-                                    {q.explanation && (
-                                        <div
-                                            className={`p-4 rounded-2xl flex gap-3 items-start ${
-                                                isBento
-                                                    ? 'bg-[#d9f99d] border-2 border-black text-black'
-                                                    : 'bg-emerald-500/5 border border-emerald-500/10'
-                                            }`}
-                                        >
-                                            <div className={`p-2 rounded-xl mt-0.5 ${isBento ? 'bg-white border border-black text-black' : 'bg-emerald-500/10'}`}>
-                                                <BookOpen className={`w-4 h-4 ${isBento ? 'text-black' : 'text-emerald-500'}`} />
-                                            </div>
-                                            <div>
-                                                <div className={`text-[10px] font-black uppercase tracking-widest mb-1 ${isBento ? 'text-black' : 'text-emerald-600 dark:text-emerald-400'}`}>Reference Guide</div>
-                                                <p className={`text-xs font-bold leading-relaxed ${isBento ? 'text-black' : 'text-gray-500 dark:text-gray-400'}`}>{q.explanation}</p>
+                                    {(expectedText || q.explanation) && (
+                                        <div className={`p-4 rounded-2xl flex gap-3 items-start ${
+                                            isBento
+                                                ? 'bg-[#d9f99d] border-2 border-black text-black'
+                                                : 'bg-emerald-500/10 border border-emerald-500/20'
+                                        }`}>
+                                            <BookOpen className="w-4 h-4 shrink-0 mt-1" />
+                                            <div className="space-y-1 min-w-0">
+                                                <div className="text-[10px] font-black uppercase tracking-widest">Reference Answer &amp; Guide</div>
+                                                {expectedText && (
+                                                    <div className="text-xs font-mono font-black break-words">{expectedText}</div>
+                                                )}
+                                                {q.explanation && (
+                                                    <p className="text-xs font-semibold opacity-85">{q.explanation}</p>
+                                                )}
                                             </div>
                                         </div>
                                     )}
 
                                     <div className={`grid grid-cols-1 sm:grid-cols-4 gap-4 pt-4 ${isBento ? 'border-t-2 border-black/15' : 'border-t border-white/10'}`}>
                                         <div className="sm:col-span-1">
-                                            <label className={`text-[10px] font-black uppercase tracking-widest ms-1 mb-1.5 block ${isBento ? 'text-black' : 'text-gray-400'}`}>Score Adj.</label>
-                                            <input
-                                                type="number"
-                                                placeholder="0"
-                                                className="w-full bg-gray-50 dark:bg-black/40 border-2 border-transparent focus:border-indigo-500/50 rounded-2xl px-4 py-3 text-gray-900 dark:text-white font-black outline-none transition-all placeholder:text-gray-300"
-                                                onChange={(e) => setReviewScores({ ...reviewScores, [q.id]: parseInt(e.target.value) || 0 })}
-                                            />
+                                            <label className={`text-[10px] font-black uppercase tracking-widest mb-1.5 block ${isBento ? 'text-black' : 'text-gray-400'}`}>
+                                                Points (0 – {maxPts})
+                                            </label>
+                                            <div className="flex items-center gap-1.5">
+                                                <input
+                                                    type="number"
+                                                    min={0}
+                                                    max={maxPts}
+                                                    value={questionScores[idx] ?? 0}
+                                                    onChange={(e) => {
+                                                        const v = Math.max(0, Math.min(maxPts, parseInt(e.target.value, 10) || 0));
+                                                        setQuestionScores(prev => ({ ...prev, [idx]: v }));
+                                                    }}
+                                                    className={`w-full rounded-xl px-3 py-2.5 font-black text-sm outline-none ${
+                                                        isBento
+                                                            ? 'bg-white border-2 border-black text-black'
+                                                            : 'bg-black/40 border border-white/15 text-white focus:border-[#bef264]'
+                                                    }`}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setQuestionScores(prev => ({ ...prev, [idx]: maxPts }))}
+                                                    className={`px-2.5 py-2.5 rounded-xl text-[10px] font-black uppercase shrink-0 cursor-pointer ${
+                                                        isBento
+                                                            ? 'bg-[#bef264] text-black border-2 border-black'
+                                                            : 'bg-[#bef264] text-[#0a0908]'
+                                                    }`}
+                                                >
+                                                    Full
+                                                </button>
+                                            </div>
                                         </div>
                                         <div className="sm:col-span-3">
-                                            <label className={`text-[10px] font-black uppercase tracking-widest ms-1 mb-1.5 block ${isBento ? 'text-black' : 'text-gray-400'}`}>Written Feedback</label>
+                                            <label className={`text-[10px] font-black uppercase tracking-widest mb-1.5 block ${isBento ? 'text-black' : 'text-gray-400'}`}>
+                                                Feedback for Student
+                                            </label>
                                             <input
                                                 type="text"
-                                                placeholder="e.g. Excellent detail in your explanation..."
-                                                className="w-full bg-gray-50 dark:bg-black/40 border-2 border-transparent focus:border-indigo-500/50 rounded-2xl px-5 py-3 text-gray-900 dark:text-white font-bold outline-none transition-all placeholder:text-gray-400"
-                                                onChange={(e) => setReviewFeedback({ ...reviewFeedback, [q.id]: e.target.value })}
+                                                value={reviewFeedback[idx] || ''}
+                                                placeholder="Optional note explaining awarded points..."
+                                                onChange={(e) => setReviewFeedback(prev => ({ ...prev, [idx]: e.target.value }))}
+                                                className={`w-full rounded-xl px-4 py-2.5 font-bold text-sm outline-none ${
+                                                    isBento
+                                                        ? 'bg-white border-2 border-black text-black'
+                                                        : 'bg-black/40 border border-white/15 text-white focus:border-[#bef264]'
+                                                }`}
                                             />
                                         </div>
                                     </div>
@@ -296,7 +376,7 @@ const ReviewManagement: React.FC<ReviewManagementProps> = ({ currentUser, users,
                                     className={`w-12 h-12 rounded-2xl flex items-center justify-center overflow-hidden font-black shrink-0 ${
                                         isBento
                                             ? 'bg-[#fed7aa] border-2 border-black text-black shadow-[2px_2px_0px_#000]'
-                                            : 'bg-indigo-500 p-0.5 shadow-lg group-hover:scale-110 transition-transform text-indigo-600'
+                                            : 'bg-indigo-500 p-0.5 shadow-lg text-indigo-600'
                                     }`}
                                 >
                                     <div className={`w-full h-full flex items-center justify-center overflow-hidden ${isBento ? '' : 'bg-white dark:bg-[#1c1917] rounded-[14px]'}`}>
@@ -311,23 +391,23 @@ const ReviewManagement: React.FC<ReviewManagementProps> = ({ currentUser, users,
                                     </div>
                                 </div>
                                 <div className="min-w-0">
-                                    <h4 className={`font-black uppercase tracking-tight truncate ${isBento ? 'text-black' : 'text-gray-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors'}`}>
+                                    <h4 className={`font-black uppercase tracking-tight truncate ${isBento ? 'text-black' : 'text-gray-900 dark:text-white'}`}>
                                         {attempt.userName || 'Student'}
                                     </h4>
                                     <div className={`text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 mt-0.5 ${isBento ? 'text-slate-600' : 'text-gray-400'}`}>
-                                        <span className={isBento ? 'text-black' : 'text-indigo-500'}>{attempt.quizTitle || 'Quiz'}</span>
-                                        <span className="w-1 h-1 rounded-full bg-gray-400" />
-                                        <span>{attempt.completedAt ? new Date(attempt.completedAt).toLocaleDateString() : 'Recent'}</span>
+                                        <span className="truncate">{attempt.quizTitle || 'Quiz'}</span>
+                                        <span className="w-1 h-1 rounded-full bg-gray-400 shrink-0" />
+                                        <span className="shrink-0">{attempt.completedAt ? new Date(attempt.completedAt).toLocaleDateString() : 'Recent'}</span>
                                     </div>
                                 </div>
                             </div>
                             <button
                                 type="button"
-                                onClick={() => setReviewingAttempt(attempt)}
+                                onClick={() => openAttemptForReview(attempt)}
                                 className={`btn-unstyled px-5 py-2.5 font-black text-xs uppercase tracking-widest transition-all cursor-pointer shrink-0 ${
                                     isBento
                                         ? 'bg-[#bef264] hover:bg-[#a3e635] text-black rounded-xl border-2 border-black shadow-[3px_3px_0px_#000]'
-                                        : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-[1.25rem] hover:bg-indigo-600 hover:text-white'
+                                        : 'bg-indigo-500/15 text-indigo-400 rounded-2xl hover:bg-indigo-600 hover:text-white'
                                 }`}
                             >
                                 {tx('Review', 'مراجعة')}

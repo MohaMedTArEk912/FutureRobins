@@ -536,7 +536,15 @@ export const api = {
         return response.json();
     },
 
-    async submitReview(attemptId: string, reviewData: { feedback: Record<string, unknown>; scoreAdjustment: number }, adminId: string) {
+    async submitReview(
+        attemptId: string,
+        reviewData: {
+            feedback: Record<string, unknown>;
+            scoreAdjustment?: number;
+            questionScores?: Record<string | number, number>;
+        },
+        adminId: string
+    ) {
         const response = await fetchWithFallback(`/reviews/${attemptId}`, {
             method: 'POST',
             headers: getHeaders(adminId),
@@ -2511,6 +2519,43 @@ export const api = {
             throw new Error(error.message || 'Failed to translate content');
         }
         return response.json();
+    },
+
+    // Live AI Open-Ended / Code Answer Review (falls back cleanly to Admin Review queue on failure)
+    async reviewAnswerWithAI(data: {
+        question: string;
+        studentAnswer: string;
+        correctAnswer?: unknown;
+        referenceCode?: string;
+        explanation?: string;
+        type?: 'text' | 'compiler' | string;
+        codeLanguage?: string;
+        points?: number;
+        language?: string;
+    }): Promise<{
+        success: boolean;
+        aiSuccess: boolean;
+        fallbackToAdmin?: boolean;
+        isCorrect?: boolean;
+        percentage?: number;
+        awardedPoints?: number;
+        feedback?: string;
+        message?: string;
+    }> {
+        try {
+            const response = await fetchWithFallback('/ai/review-answer', {
+                method: 'POST',
+                headers: getHeaders(),
+                body: JSON.stringify(data)
+            });
+            const json = await response.json().catch(() => null);
+            if (!response.ok || !json) {
+                return { success: false, aiSuccess: false, fallbackToAdmin: true };
+            }
+            return json;
+        } catch {
+            return { success: false, aiSuccess: false, fallbackToAdmin: true };
+        }
     },
 
     // Daily Login Streak Claim & Status

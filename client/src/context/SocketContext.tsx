@@ -74,6 +74,14 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const socketConfig = useMemo(() => resolveSocketConfig(), []);
 
     const userId = currentUser?.userId ?? null;
+    const userRole = currentUser?.role ?? 'user';
+    const userRoleRef = useRef<string>(userRole);
+    useEffect(() => {
+        userRoleRef.current = userRole;
+        if (socketRef.current?.connected && userId) {
+            socketRef.current.emit('join_user', { userId, role: userRole });
+        }
+    }, [userId, userRole]);
 
     // Helper to check if a user is online (from local cache)
     const isUserOnline = useCallback((targetUserId: string): boolean => {
@@ -132,7 +140,7 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                 if (import.meta.env.DEV) console.log('✅ WebSocket connected successfully');
                 setSocket(newSocket);
                 setConnected(true);
-                newSocket.emit('join_user', userId);
+                newSocket.emit('join_user', { userId, role: userRoleRef.current });
             });
 
             newSocket.on('disconnect', (reason) => {

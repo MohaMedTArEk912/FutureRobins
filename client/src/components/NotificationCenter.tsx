@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
     Bell,
     CheckCheck,
@@ -14,7 +14,9 @@ import {
     Trophy,
     BookOpen,
     GraduationCap,
-    RefreshCw
+    RefreshCw,
+    ShieldAlert,
+    UserPlus
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { AppNotification } from '../types';
@@ -22,6 +24,11 @@ import { api } from '../lib/api';
 import { useTheme } from '../context/ThemeContext';
 import { useSocket } from '../context/SocketContext';
 import { useLanguage } from '../context/LanguageContext';
+import {
+    isNotificationForUserRole,
+    normalizeNotificationRole,
+    type EffectiveNotificationRole
+} from '../utils/notificationRoleFilter';
 
 interface NotificationCenterProps {
     currentUser?: { userId: string; name?: string; role?: string } | null;
@@ -29,7 +36,58 @@ interface NotificationCenterProps {
     align?: 'left' | 'right';
 }
 
-type FilterCategory = 'all' | 'unread' | 'quizzes' | 'duels' | 'requests';
+type FilterCategory = 'all' | 'unread' | 'primary' | 'requests';
+
+function getRoleFilterConfig(
+    role: EffectiveNotificationRole,
+    tx: (en: string, ar: string) => string
+) {
+    if (role === 'admin') {
+        return {
+            inboxBadge: tx('Admin Alerts', 'تنبيهات الإدارة'),
+            primaryLabel: tx('Track Req', 'طلبات المسارات'),
+            requestsLabel: tx('Tournaments', 'البطولات'),
+            matchesPrimary: (n: AppNotification) =>
+                n.type === 'track_request' || n.type === 're_request' || n.type === 'review_pending',
+            matchesRequests: (n: AppNotification) =>
+                n.type === 'tournament_request' || n.type === 'tournament_invite',
+            emptyBody: tx(
+                'Student track unlock requests and tournament approval alerts will appear here.',
+                'طلبات فتح المسارات وموافقات البطولات الخاصة بالإدارة ستظهر هنا.'
+            )
+        };
+    }
+
+    if (role === 'teacher') {
+        return {
+            inboxBadge: tx('Teacher Alerts', 'تنبيهات المدرس'),
+            primaryLabel: tx('Classes', 'الكلاسات'),
+            requestsLabel: tx('Join Req', 'طلبات الانضمام'),
+            matchesPrimary: (n: AppNotification) =>
+                n.type === 'class_assigned' || n.type === 'class_member_joined' || n.type === 'challenge',
+            matchesRequests: (n: AppNotification) =>
+                n.type === 'class_join_request' || n.type.includes('request'),
+            emptyBody: tx(
+                'Student class join requests, new enrollments, and assigned curriculum updates will appear here.',
+                'طلبات انضمام الطلاب للكلاسات وتحديثات المناهج المخصصة لك ستظهر هنا.'
+            )
+        };
+    }
+
+    return {
+        inboxBadge: tx('Student Alerts', 'تنبيهات الطالب'),
+        primaryLabel: tx('Quizzes', 'كويزات'),
+        requestsLabel: tx('Invites & Req', 'دعوات وطلبات'),
+        matchesPrimary: (n: AppNotification) =>
+            n.type === 'new_quiz' || n.type === 'homework_alert',
+        matchesRequests: (n: AppNotification) =>
+            n.type.includes('request') || n.type === 'tournament_invite' || n.type === 'class_invite',
+        emptyBody: tx(
+            'When you receive homework alerts, class invites, or track approvals, they will show up here.',
+            'عند استلام تنبيهات الواجبات أو دعوات الكلاسات أو موافقات المسارات ستظهر هنا.'
+        )
+    };
+}
 
 const NotificationCenter: React.FC<NotificationCenterProps> = ({
     currentUser,
@@ -55,6 +113,15 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
     }, [isOpen]);
 
     const currentUserId = currentUser?.userId;
+    const currentUserRole = currentUser?.role;
+    const effectiveRole = useMemo(
+        () => normalizeNotificationRole(currentUserRole),
+        [currentUserRole]
+    );
+    const roleConfig = useMemo(
+        () => getRoleFilterConfig(effectiveRole, tx),
+        [effectiveRole, tx]
+    );
 
     const fetchNotifications = useCallback(async (showSpinner = false) => {
         if (!currentUserId || currentUserId === 'guest') return;
@@ -62,14 +129,27 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
         if (showSpinner) setIsLoading(true);
         try {
             const [notifRes, countRes] = await Promise.all([
-                api.getNotifications(50).catch(() => ({ success: true, notifications: [] })),
+                api.getNotifications(50).catch(() => ({ success: true, notifications: [] as AppNotification[] })),
                 api.getUnreadNotificationCount().catch(() => ({ success: true, count: 0 }))
             ]);
 
             if (notifRes.success && Array.isArray(notifRes.notifications)) {
-                setNotifications(notifRes.notifications);
-            }
-            if (countRes.success && typeof countRes.count === 'number') {
+                const scopedList = notifRes.notifications.filter(n =>
+                    isNotificationForUserRole(n, currentUserId, effectiveRole)
+                );
+                setNotifications(scopedList);
+
+                const computedUnread = scopedList.filter(n => !n.isRead).length;
+                const serverUnread = countRes.success && typeof countRes.count === 'number'
+                    ? countRes.count
+                    : computedUnread;
+                const safeUnread = notifRes.notifications.length !== scopedList.length
+                    ? computedUnread
+                    : serverUnread;
+
+                lastUnreadCountRef.current = safeUnread;
+                setUnreadCount(safeUnread);
+            } else if (countRes.success && typeof countRes.count === 'number') {
                 lastUnreadCountRef.current = countRes.count;
                 setUnreadCount(countRes.count);
             }
@@ -78,9 +158,9 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
         } finally {
             if (showSpinner) setIsLoading(false);
         }
-    }, [currentUserId]);
+    }, [currentUserId, effectiveRole]);
 
-    // Lightweight background count check when dropdown is closed to avoid redundant full list fetches across active classrooms
+    // Lightweight background count check when dropdown is closed
     const syncUnreadCountOnly = useCallback(async () => {
         if (!currentUserId || currentUserId === 'guest') return;
         lastSyncAtRef.current = Date.now();
@@ -99,15 +179,19 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
         }
     }, [currentUserId, fetchNotifications]);
 
+    // Immediately clear stale role notifications & re-fetch whenever user or role changes
     useEffect(() => {
         let active = true;
+        lastUnreadCountRef.current = 0;
+
         void Promise.resolve().then(() => {
-            if (active) {
-                return fetchNotifications();
-            }
+            if (!active) return;
+            setNotifications([]);
+            setUnreadCount(0);
+            setFilter('all');
+            return fetchNotifications();
         });
 
-        // Background poll: full refresh only when dropdown is open, lightweight unread count check when closed
         const interval = setInterval(() => {
             if (active && document.visibilityState === 'visible') {
                 if (isOpenRef.current) {
@@ -128,19 +212,16 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
             }
         };
 
-        const handleFocus = syncOnFocusWithCooldown;
-        const handleVisibility = syncOnFocusWithCooldown;
-
-        window.addEventListener('focus', handleFocus);
-        document.addEventListener('visibilitychange', handleVisibility);
+        window.addEventListener('focus', syncOnFocusWithCooldown);
+        document.addEventListener('visibilitychange', syncOnFocusWithCooldown);
 
         return () => {
             active = false;
             clearInterval(interval);
-            window.removeEventListener('focus', handleFocus);
-            document.removeEventListener('visibilitychange', handleVisibility);
+            window.removeEventListener('focus', syncOnFocusWithCooldown);
+            document.removeEventListener('visibilitychange', syncOnFocusWithCooldown);
         };
-    }, [fetchNotifications, syncUnreadCountOnly]);
+    }, [currentUserId, effectiveRole, fetchNotifications, syncUnreadCountOnly]);
 
     // Immediately sync when opening notifications dropdown
     useEffect(() => {
@@ -149,28 +230,36 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
         }
     }, [isOpen, fetchNotifications]);
 
-    // Real-time WebSocket push for incoming notifications
+    // Real-time WebSocket push strictly filtered by both recipientId AND active role
     useEffect(() => {
         if (!socket || !currentUserId || currentUserId === 'guest') return;
 
         const handleNewNotification = (payload: AppNotification) => {
             if (!payload || !payload.notificationId) return;
-            if (payload.recipientId !== 'all' && payload.recipientId !== currentUserId) return;
+            if (!isNotificationForUserRole(payload, currentUserId, effectiveRole)) return;
 
+            let inserted = false;
             setNotifications(prev => {
                 if (prev.some(n => n.notificationId === payload.notificationId)) {
                     return prev;
                 }
+                inserted = true;
                 return [{ ...payload, isRead: false }, ...prev].slice(0, 50);
             });
-            setUnreadCount(prev => prev + 1);
+            if (inserted) {
+                setUnreadCount(prev => {
+                    const next = prev + 1;
+                    lastUnreadCountRef.current = next;
+                    return next;
+                });
+            }
         };
 
         socket.on('new_notification', handleNewNotification);
         return () => {
             socket.off('new_notification', handleNewNotification);
         };
-    }, [socket, currentUserId]);
+    }, [socket, currentUserId, effectiveRole]);
 
     // Close on click outside or Escape key
     useEffect(() => {
@@ -197,24 +286,25 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
     }, [isOpen]);
 
     const handleMarkAsRead = (notificationId: string) => {
-        // Optimistic UI update: instantly mark as read
         setNotifications(prev =>
             prev.map(n => n.notificationId === notificationId ? { ...n, isRead: true } : n)
         );
-        setUnreadCount(prev => Math.max(0, prev - 1));
+        setUnreadCount(prev => {
+            const next = Math.max(0, prev - 1);
+            lastUnreadCountRef.current = next;
+            return next;
+        });
 
-        // Fire-and-forget background sync
         api.markNotificationRead(notificationId).catch(err => {
             console.error('Error marking notification as read:', err);
         });
     };
 
     const handleMarkAllAsRead = () => {
-        // Optimistic UI update: instantly mark all as read
         setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+        lastUnreadCountRef.current = 0;
         setUnreadCount(0);
 
-        // Fire-and-forget background sync
         api.markAllNotificationsRead().catch(err => {
             console.error('Error marking all notifications as read:', err);
         });
@@ -222,16 +312,18 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
     const handleDelete = (notificationId: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        // Optimistic UI update: instantly delete from list with zero delay
         setNotifications(prev => {
             const target = prev.find(n => n.notificationId === notificationId);
             if (target && !target.isRead) {
-                setUnreadCount(c => Math.max(0, c - 1));
+                setUnreadCount(c => {
+                    const next = Math.max(0, c - 1);
+                    lastUnreadCountRef.current = next;
+                    return next;
+                });
             }
             return prev.filter(n => n.notificationId !== notificationId);
         });
 
-        // Fire-and-forget background delete
         api.deleteNotification(notificationId).catch(err => {
             console.error('Error deleting notification in background:', err);
         });
@@ -241,11 +333,10 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
         e.stopPropagation();
         if (notifications.length === 0) return;
         const ids = notifications.map(n => n.notificationId);
-        // Optimistic UI update: clear entire list instantly
         setNotifications([]);
+        lastUnreadCountRef.current = 0;
         setUnreadCount(0);
 
-        // Background batch delete
         Promise.allSettled(ids.map(id => api.deleteNotification(id))).catch(err => {
             console.error('Error deleting notifications:', err);
         });
@@ -292,6 +383,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                         </div>
                     );
                 case 'request_approved':
+                case 'class_member_joined':
                     return (
                         <div className="w-9 h-9 rounded-xl bg-[#bef264] text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center shrink-0">
                             <CheckCircle2 className="w-4.5 h-4.5 stroke-[2.5]" />
@@ -303,10 +395,17 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                             <XCircle className="w-4.5 h-4.5 stroke-[2.5]" />
                         </div>
                     );
+                case 'track_request':
                 case 're_request':
                     return (
                         <div className="w-9 h-9 rounded-xl bg-[#fed7aa] text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center shrink-0">
-                            <RotateCcw className="w-4.5 h-4.5 stroke-[2.5]" />
+                            <ShieldAlert className="w-4.5 h-4.5 stroke-[2.5]" />
+                        </div>
+                    );
+                case 'class_join_request':
+                    return (
+                        <div className="w-9 h-9 rounded-xl bg-[#bae6fd] text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center shrink-0">
+                            <UserPlus className="w-4.5 h-4.5 stroke-[2.5]" />
                         </div>
                     );
                 case 'challenge':
@@ -321,6 +420,13 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                             <Users className="w-4.5 h-4.5 stroke-[2.5]" />
                         </div>
                     );
+                case 'tournament_invite':
+                case 'tournament_request':
+                    return (
+                        <div className="w-9 h-9 rounded-xl bg-[#fde047] text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center shrink-0">
+                            <Trophy className="w-4.5 h-4.5 stroke-[2.5]" />
+                        </div>
+                    );
                 case 'homework_alert':
                     return (
                         <div className="w-9 h-9 rounded-xl bg-[#fed7aa] text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center shrink-0">
@@ -328,8 +434,9 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                         </div>
                     );
                 case 'class_invite':
+                case 'class_assigned':
                     return (
-                        <div className="w-9 h-9 rounded-xl bg-[#fed7aa] text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center shrink-0">
+                        <div className="w-9 h-9 rounded-xl bg-[#c4b5fd] text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center shrink-0">
                             <GraduationCap className="w-4.5 h-4.5 stroke-[2.5]" />
                         </div>
                     );
@@ -350,6 +457,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     </div>
                 );
             case 'request_approved':
+            case 'class_member_joined':
                 return (
                     <div className="w-9 h-9 rounded-2xl bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-500 flex items-center justify-center shrink-0 shadow-inner">
                         <CheckCircle2 className="w-4.5 h-4.5" />
@@ -361,10 +469,17 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                         <XCircle className="w-4.5 h-4.5" />
                     </div>
                 );
+            case 'track_request':
             case 're_request':
                 return (
                     <div className="w-9 h-9 rounded-2xl bg-teal-500/10 dark:bg-teal-500/20 text-teal-500 flex items-center justify-center shrink-0 shadow-inner">
                         <RotateCcw className="w-4.5 h-4.5" />
+                    </div>
+                );
+            case 'class_join_request':
+                return (
+                    <div className="w-9 h-9 rounded-2xl bg-sky-500/15 dark:bg-sky-500/25 text-sky-500 flex items-center justify-center shrink-0 shadow-inner">
+                        <UserPlus className="w-4.5 h-4.5" />
                     </div>
                 );
             case 'challenge':
@@ -380,6 +495,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     </div>
                 );
             case 'tournament_invite':
+            case 'tournament_request':
                 return (
                     <div className="w-9 h-9 rounded-2xl bg-amber-500/15 dark:bg-amber-500/25 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 shadow-inner">
                         <Trophy className="w-4.5 h-4.5" />
@@ -392,6 +508,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     </div>
                 );
             case 'class_invite':
+            case 'class_assigned':
                 return (
                     <div className="w-9 h-9 rounded-2xl bg-sky-500/15 dark:bg-sky-500/25 text-sky-500 flex items-center justify-center shrink-0 shadow-inner">
                         <GraduationCap className="w-4.5 h-4.5" />
@@ -408,9 +525,8 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
     const filteredNotifications = notifications.filter(n => {
         if (filter === 'unread') return !n.isRead;
-        if (filter === 'quizzes') return n.type === 'new_quiz';
-        if (filter === 'duels') return n.type === 'challenge';
-        if (filter === 'requests') return n.type.includes('request') || n.type === 'tournament_invite';
+        if (filter === 'primary') return roleConfig.matchesPrimary(n);
+        if (filter === 'requests') return roleConfig.matchesRequests(n);
         return true;
     });
 
@@ -430,11 +546,20 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                         <Bell className={`w-3.5 h-3.5 ${isBento ? 'stroke-[2.5]' : ''}`} />
                     </div>
                     <div className="min-w-0 leading-tight">
-                        <h3 className={`text-xs font-black uppercase tracking-tight truncate ${
-                            isBento ? 'text-black font-mono' : 'text-gray-900 dark:text-[#f5f3ec]'
-                        }`}>
-                            {tx('Notifications', 'الإشعارات')}
-                        </h3>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                            <h3 className={`text-xs font-black uppercase tracking-tight truncate ${
+                                isBento ? 'text-black font-mono' : 'text-gray-900 dark:text-[#f5f3ec]'
+                            }`}>
+                                {tx('Notifications', 'الإشعارات')}
+                            </h3>
+                            <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider shrink-0 ${
+                                isBento
+                                    ? 'bg-white text-black border border-black'
+                                    : 'bg-indigo-500/15 text-indigo-600 dark:bg-[#bef264]/15 dark:text-[#bef264]'
+                            }`}>
+                                {roleConfig.inboxBadge}
+                            </span>
+                        </div>
                         <div className={`text-[10px] font-bold truncate ${
                             isBento ? 'text-black/75 font-mono' : 'text-gray-400 dark:text-[#888177]'
                         }`}>
@@ -506,29 +631,29 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                 </div>
             </div>
 
-            {/* Filter Tabs - Guaranteed 4-column balanced grid, never clips or scrolls */}
+            {/* Role-Aware Filter Tabs */}
             <div className={`p-2 shrink-0 ${
                 isBento
                     ? 'bg-[#f8fafc] border-b-2 border-black'
                     : 'bg-gray-50/70 dark:bg-[#0e0d0b] border-b border-gray-200/40 dark:border-[#f5f3ec]/8'
             }`}>
                 <div className="grid grid-cols-4 gap-1 sm:gap-1.5 w-full">
-                    {(['all', 'unread', 'quizzes', 'requests'] as FilterCategory[]).map((tab) => {
+                    {(['all', 'unread', 'primary', 'requests'] as FilterCategory[]).map((tab) => {
                         const count = tab === 'all'
                             ? notifications.length
                             : tab === 'unread'
                             ? unreadCount
-                            : tab === 'quizzes'
-                            ? notifications.filter(n => n.type === 'new_quiz').length
-                            : notifications.filter(n => n.type.includes('request') || n.type === 'tournament_invite').length;
+                            : tab === 'primary'
+                            ? notifications.filter(roleConfig.matchesPrimary).length
+                            : notifications.filter(roleConfig.matchesRequests).length;
 
                         const label = tab === 'all'
                             ? tx('All', 'الكل')
                             : tab === 'unread'
                                 ? tx('Unread', 'غير مقروء')
-                                : tab === 'quizzes'
-                                    ? tx('Quizzes', 'كويزات')
-                                    : tx('Invites & Req', 'دعوات وطلبات');
+                                : tab === 'primary'
+                                    ? roleConfig.primaryLabel
+                                    : roleConfig.requestsLabel;
 
                         return (
                             <button
@@ -579,14 +704,14 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                         <h4 className={`text-xs font-black uppercase tracking-wider mb-1 ${
                             isBento ? 'text-black font-mono' : 'text-gray-900 dark:text-[#f5f3ec]'
                         }`}>
-                            {filter === 'unread' ? 'All Caught Up!' : 'No Notifications'}
+                            {filter === 'unread' ? tx('All Caught Up!', 'لا توجد إشعارات غير مقروءة!') : tx('No Notifications', 'لا توجد إشعارات')}
                         </h4>
                         <p className={`text-[11px] leading-relaxed max-w-xs mx-auto ${
                             isBento ? 'text-slate-600 font-medium' : 'text-gray-500 dark:text-[#a8a29e]'
                         }`}>
-                            {filter === 'unread' 
-                                ? 'You have read all your alerts. New challenges and quiz updates will appear here.'
-                                : 'When you receive quiz invites, review feedback, or track approvals, they will show up here.'}
+                            {filter === 'unread'
+                                ? tx('You have read all alerts for this role.', 'لقد قرأت جميع التنبيهات الخاصة بهذا الحساب.')
+                                : roleConfig.emptyBody}
                         </p>
                     </div>
                 ) : (
@@ -604,7 +729,6 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                                     : 'hover:bg-gray-50/80 dark:hover:bg-[#f5f3ec]/[0.04]'
                             }`}
                         >
-                            {/* Unread Glow Indicator */}
                             {!notif.isRead && !isBento && (
                                 <span className="absolute left-1 top-1/2 -translate-y-1/2 w-1.5 h-6 rounded-full bg-indigo-500 dark:bg-[#bef264]" />
                             )}
@@ -635,7 +759,6 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                                     {notif.message}
                                 </p>
 
-                                {/* Styled Note Box */}
                                 {notif.note && (
                                     <div className={`mt-2 p-2 rounded-xl text-[11px] font-medium ${
                                         isBento
@@ -651,18 +774,24 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                                     </div>
                                 )}
 
-                                {/* Action link */}
                                 {notif.link && (
                                     <div className={`mt-2 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider group-hover:translate-x-0.5 transition-transform ${
                                         isBento ? 'text-black underline' : 'text-indigo-600 dark:text-indigo-400'
                                     }`}>
-                                        <span>{notif.type === 'tournament_invite' ? 'View & Join Tournament' : 'View details'}</span>
+                                        <span>
+                                            {notif.type === 'tournament_invite'
+                                                ? tx('View & Join Tournament', 'عرض والانضمام للبطولة')
+                                                : notif.type === 'class_join_request'
+                                                    ? tx('Review Class Request', 'مراجعة طلب الانضمام')
+                                                    : notif.type === 'track_request' || notif.type === 're_request'
+                                                        ? tx('Review Track Request', 'مراجعة طلب المسار')
+                                                        : tx('View details', 'عرض التفاصيل')}
+                                        </span>
                                         <ExternalLink className="w-3 h-3" />
                                     </div>
                                 )}
                             </div>
 
-                            {/* Action Buttons */}
                             <div className="flex flex-col items-center gap-1 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
                                 <button
                                     type="button"
@@ -687,7 +816,6 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
 
     return (
         <div className="relative shrink-0" ref={dropdownRef}>
-            {/* Bell Trigger Button */}
             <button
                 type="button"
                 onClick={() => setIsOpen(!isOpen)}
@@ -711,7 +839,6 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                 )}
             </button>
 
-            {/* Notification Popover (Desktop >= 640px) - Opens DOWNWARD from the bell */}
             {isOpen && (
                 <div className={`hidden sm:flex flex-col absolute ${
                     align === 'left' ? 'left-0 origin-top-left' : 'right-0 sm:-right-4 origin-top-right'
@@ -724,16 +851,13 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                 </div>
             )}
 
-            {/* Mobile Top Dropdown & Backdrop (< 640px) - Opens DOWNWARD from the header */}
             {isOpen && (
                 <>
-                    {/* Backdrop */}
                     <div
                         className="sm:hidden fixed inset-0 z-[9998] bg-black/50 dark:bg-black/75 backdrop-blur-xs animate-in fade-in duration-200"
                         onClick={() => setIsOpen(false)}
                     />
 
-                    {/* Popover Card dropping DOWN from top header */}
                     <div
                         className={`sm:hidden fixed top-[60px] left-3 right-3 max-w-[420px] mx-auto z-[9999] overflow-hidden flex flex-col max-h-[calc(100dvh-75px)] animate-in fade-in slide-in-from-top-3 duration-200 ${
                             isBento

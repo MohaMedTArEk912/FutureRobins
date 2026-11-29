@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, ArrowDown, Check, X } from 'lucide-react';
 import { MathRenderer } from '../common/MathRenderer';
 import { useTheme } from '../../context/ThemeContext';
@@ -30,21 +30,19 @@ export const OrderingQuestion: React.FC<OrderingQuestionProps> = ({
 
     const [prevInitialItems, setPrevInitialItems] = useState(initialItems);
     const [currentOrder, setCurrentOrder] = useState<string[]>(() => getInitialOrder(initialItems));
+    const lastReportedOrder = useRef<string[] | null>(null);
 
-    // Register initial order once so parent has an answer even if student doesn't move items
-    React.useEffect(() => {
-        if (!submitted && currentOrder.length > 0) {
+    // Register each new initial order even if the student does not move any items.
+    useEffect(() => {
+        if (!submitted && currentOrder.length > 0 && lastReportedOrder.current !== currentOrder) {
+            lastReportedOrder.current = currentOrder;
             onChange(currentOrder);
         }
-    }, []);
+    }, [currentOrder, onChange, submitted]);
 
     if (prevInitialItems !== initialItems) {
         setPrevInitialItems(initialItems);
-        const newOrder = getInitialOrder(initialItems);
-        setCurrentOrder(newOrder);
-        if (!submitted && newOrder.length > 0) {
-            onChange(newOrder);
-        }
+        setCurrentOrder(getInitialOrder(initialItems));
     }
 
     const moveItem = (index: number, direction: 'up' | 'down') => {
@@ -57,6 +55,7 @@ export const OrderingQuestion: React.FC<OrderingQuestionProps> = ({
         newOrder.splice(targetIndex, 0, moved);
 
         setCurrentOrder(newOrder);
+        lastReportedOrder.current = newOrder;
         onChange(newOrder);
     };
 

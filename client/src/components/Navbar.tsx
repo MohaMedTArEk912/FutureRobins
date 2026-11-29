@@ -16,6 +16,7 @@ import NotificationCenter from './NotificationCenter.tsx';
 import type { UserData } from '../types/index.ts';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Avatar from './Avatar';
+import BuddyAvatarBadge from './buddy/BuddyAvatarBadge';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useChat } from '../context/ChatContext';
@@ -105,7 +106,6 @@ const Navbar: React.FC<NavbarProps> = ({
 
     // Automatically close mobile menu and dropdowns on route change
     useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         setIsMenuOpen(false);
         setIsMoreOpen(false);
         setIsBrandOpen(false);
@@ -347,7 +347,7 @@ const Navbar: React.FC<NavbarProps> = ({
 
     const hasClanInvites = Boolean(user?.clanInvites && user.clanInvites.length > 0);
 
-    // Teachers use the unified left sidebar as their primary navigation bar
+    // Teachers access their workspace from the dashboard.
     if (user?.role === 'teacher') {
         return null;
     }
@@ -385,7 +385,7 @@ const Navbar: React.FC<NavbarProps> = ({
 
                     {/* Center Column: Segmented Pill Navigation */}
                     <div className="min-w-0 flex-1 flex items-center justify-center">
-                        <nav ref={navTrackRef} className={`relative flex items-center gap-1 p-1 rounded-2xl shrink-0 ${
+                        <nav ref={navTrackRef} className={`primary-nav-track relative flex items-center gap-1 p-1 rounded-2xl shrink-0 ${
                             isBento
                                 ? 'bg-white border-2 border-black shadow-[3px_3px_0px_#000]'
                                 : 'bg-slate-100/80 dark:bg-[#141210] border border-slate-200/80 dark:border-[#f5f3ec]/10 shadow-inner'
@@ -554,13 +554,14 @@ const Navbar: React.FC<NavbarProps> = ({
                                             onMouseEnter={() => prefetchRoute('/profile')}
                                             onFocus={() => prefetchRoute('/profile')}
                                             onClick={handleProfileClick}
-                                            className={`h-9 flex items-center gap-2 px-3 rounded-xl transition-all font-semibold text-xs active:scale-95 cursor-pointer shrink-0 ${
+                                            className={`relative h-9 flex items-center gap-2 px-3 rounded-xl transition-all font-semibold text-xs active:scale-95 cursor-pointer shrink-0 ${
                                                 isBento
                                                     ? 'bg-white text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#fef9c3] font-black'
                                                     : 'bg-slate-100/80 dark:bg-[#1c1917] border border-slate-200/80 dark:border-[#f5f3ec]/12 text-slate-700 dark:text-[#f5f3ec] hover:border-indigo-500/40 dark:hover:border-[#bef264]/45 hover:text-indigo-600 dark:hover:text-[#bef264]'
                                             }`}
                                             title={tx('Profile', 'ملفي الشخصي')}
                                         >
+                                            <BuddyAvatarBadge />
                                             <div className={`w-5 h-5 rounded-full overflow-hidden flex items-center justify-center shrink-0 ${
                                                 isBento ? 'border border-black bg-white' : 'ring-1 ring-indigo-500/40 dark:ring-[#bef264]/50 bg-slate-100 dark:bg-[#0a0908]'
                                             }`}>
@@ -897,3 +898,4 @@ const Navbar: React.FC<NavbarProps> = ({
 };
 
 export default Navbar;
+

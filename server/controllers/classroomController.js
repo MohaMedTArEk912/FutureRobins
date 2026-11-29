@@ -853,10 +853,16 @@ export const inviteToRoom = async (req, res) => {
       });
     }
 
-    const targetExists = await User.exists({ userId: toUserId });
-    if (targetExists) {
+    const targetUser = await User.findOne({ userId: toUserId }).select('role isAdmin').lean();
+    if (targetUser) {
+      const targetRole = (targetUser.role === 'admin' || targetUser.isAdmin === true)
+        ? 'admin'
+        : targetUser.role === 'teacher'
+          ? 'teacher'
+          : 'student';
       await createAndSendNotification(req.app, {
         recipientId: toUserId,
+        recipientRole: targetRole,
         senderId: fromUser?.id || 'system',
         senderName,
         type: 'challenge',

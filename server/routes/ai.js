@@ -4,7 +4,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { generateQuiz, aiHealth, getAICoachHint, translateQuestionContent, getDailyQuote, chatWithStudyBuddy } from '../controllers/aiController.js';
+import { generateQuiz, aiHealth, getAICoachHint, translateQuestionContent, getDailyQuote, chatWithStudyBuddy, reviewStudentAnswer } from '../controllers/aiController.js';
 import { refineExistingJson } from '../controllers/aiJsonRefinerController.js';
 import { verifyUser, verifyAdmin, verifyTeacher } from '../middleware/authMiddleware.js';
 
@@ -74,6 +74,9 @@ router.post('/buddy-chat', verifyUser, buddyChatLimiter, chatWithStudyBuddy);
 
 // Real-time Question & Options Translation
 router.post('/translate', verifyUser, translateQuestionContent);
+
+// AI Open-Ended / Code Answer Review (with automatic fallback to Admin Review queue)
+router.post('/review-answer', verifyUser, reviewStudentAnswer);
 
 // Simple health check for AI key/model
 router.get('/health', verifyUser, verifyAdmin, aiHealth);

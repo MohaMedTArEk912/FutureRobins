@@ -55,21 +55,20 @@ export const StorylineOdysseyView: React.FC<StorylineOdysseyViewProps> = ({
     const activeQuestIndex = currentQuestIndex !== -1 ? currentQuestIndex : modules.length - 1;
 
     // Update scroll indicators
-    const checkScrollBounds = () => {
-        const el = scrollContainerRef.current;
-        if (!el) return;
-        setCanScrollLeft(el.scrollLeft > 10);
-        setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 10);
-
-        // Approximate active chapter based on scroll position
-        const cardWidth = 380;
-        const currentIdx = Math.round(el.scrollLeft / cardWidth);
-        setActiveChapterIndex(Math.min(Math.max(currentIdx, 0), modules.length - 1));
-    };
-
     useEffect(() => {
         const el = scrollContainerRef.current;
         if (!el) return;
+
+        const checkScrollBounds = () => {
+            setCanScrollLeft(el.scrollLeft > 10);
+            setCanScrollRight(el.scrollLeft < el.scrollWidth - el.clientWidth - 10);
+
+            // Approximate active chapter based on scroll position
+            const cardWidth = 380;
+            const currentIdx = Math.round(el.scrollLeft / cardWidth);
+            setActiveChapterIndex(Math.min(Math.max(currentIdx, 0), modules.length - 1));
+        };
+
         checkScrollBounds();
         el.addEventListener('scroll', checkScrollBounds, { passive: true });
         return () => el.removeEventListener('scroll', checkScrollBounds);

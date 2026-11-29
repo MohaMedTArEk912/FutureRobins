@@ -47,13 +47,7 @@ const SkillTracks: React.FC<SkillTracksProps> = ({ user, onUserUpdate }) => {
     Array.isArray(preloadedTracks) && preloadedTracks.length > 0 ? preloadedTracks : []
   );
   const [badgeTrees, setBadgeTrees] = useState<Record<string, BadgeTree>>({});
-  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(() => {
-    if (Array.isArray(preloadedTracks) && preloadedTracks.length > 0) {
-      const primary = preloadedTracks.find(t => user?.primaryTrackId && t.subjectId === user.primaryTrackId);
-      return primary ? primary.trackId : preloadedTracks[0].trackId;
-    }
-    return null;
-  });
+  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'odyssey' | 'grid' | 'tree'>('odyssey');
   const [isSoundMuted, setIsSoundMuted] = useState<boolean>(sounds.getIsMuted());
 
@@ -70,12 +64,6 @@ const SkillTracks: React.FC<SkillTracksProps> = ({ user, onUserUpdate }) => {
         const loadedTracks = await api.getSkillTracks();
         const safeTracks = Array.isArray(loadedTracks) ? loadedTracks : [];
         setTracks(safeTracks);
-
-        if (safeTracks.length > 0 && !selectedTrackId) {
-          // Select user's primary track if matching, else first track
-          const primary = safeTracks.find(t => user?.primaryTrackId && t.subjectId === user.primaryTrackId);
-          setSelectedTrackId(primary ? primary.trackId : safeTracks[0].trackId);
-        }
 
         // Load badge trees for each track
         const trees = await api.getBadgeTrees({ type: 'track', isActive: true });
@@ -225,9 +213,14 @@ const SkillTracks: React.FC<SkillTracksProps> = ({ user, onUserUpdate }) => {
 
   // Active track for the Storyline Odyssey View
   const activeTrack = useMemo(() => {
-    if (!selectedTrackId && filteredTracks.length > 0) return filteredTracks[0];
-    return tracks.find(t => t.trackId === selectedTrackId) || filteredTracks[0] || null;
-  }, [tracks, selectedTrackId, filteredTracks]);
+    if (selectedTrackId) {
+      return tracks.find(t => t.trackId === selectedTrackId) ?? filteredTracks[0] ?? null;
+    }
+    const primaryTrack = user.primaryTrackId
+      ? tracks.find(t => t.subjectId === user.primaryTrackId)
+      : undefined;
+    return primaryTrack ?? tracks[0] ?? null;
+  }, [tracks, selectedTrackId, filteredTracks, user.primaryTrackId]);
 
   if (error) {
     return (

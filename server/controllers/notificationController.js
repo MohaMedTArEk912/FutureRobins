@@ -4,17 +4,127 @@ import { sendGeneralAlertEmail, isDeliverableEmail } from '../services/emailServ
 import { runInBackground } from '../utils/vercelUtils.js';
 import crypto from 'crypto';
 
-const EMAIL_ALERT_TYPES = new Set(['homework_alert', 'challenge', 'system']);
+const EMAIL_ALERT_TYPES = new Set(['homework_alert', 'challenge', 'system', 'class_assigned']);
+
+const STUDENT_ONLY_TYPES = new Set([
+  'new_quiz',
+  'homework_alert',
+  'class_invite',
+  'request_approved',
+  'request_rejected',
+  'tournament_invite'
+]);
+
+const TEACHER_ONLY_TYPES = new Set([
+  'class_join_request',
+  'class_member_joined',
+  'class_assigned'
+]);
+
+const ADMIN_ONLY_TYPES = new Set([
+  'track_request',
+  're_request',
+  'review_pending',
+  'tournament_request'
+]);
 
 /**
- * Helper to create a notification in DB and emit via socket io if available
+ * Normalize a user object or role string into 'admin' | 'teacher' | 'student'
+ */
+export const normalizeNotificationRole = (userOrRole) => {
+  if (!userOrRole) return 'student';
+  if (typeof userOrRole === 'object') {
+    if (userOrRole.role === 'admin' || userOrRole.isAdmin === true) return 'admin';
+    if (userOrRole.role === 'teacher') return 'teacher';
+    return 'student';
+  }
+  const clean = String(userOrRole).toLowerCase().trim();
+  if (clean === 'admin') return 'admin';
+  if (clean === 'teacher') return 'teacher';
+  return 'student';
+};
+
+/**
+ * Infer intended role for both explicit and legacy DB notifications
+ */
+export const inferNotificationRecipientRole = (notif) => {
+  const explicit = notif?.recipientRole;
+  if (explicit === 'admin' || explicit === 'teacher' || explicit === 'student') {
+    return explicit;
+  }
+
+  const type = String(notif?.type || '');
+  const link = String(notif?.link || '').trim();
+
+  if (ADMIN_ONLY_TYPES.has(type) || link.startsWith('/admin')) {
+    return 'admin';
+  }
+
+  if (
+    TEACHER_ONLY_TYPES.has(type) ||
+    link.startsWith('/teacher') ||
+    link.startsWith('/?section=')
+  ) {
+    return 'teacher';
+  }
+
+  if (
+    STUDENT_ONLY_TYPES.has(type) ||
+    link.startsWith('/quizzes') ||
+    link.startsWith('/quiz/') ||
+    link.startsWith('/tracks') ||
+    link.startsWith('/classes') ||
+    link.startsWith('/clans') ||
+    link.startsWith('/tournaments')
+  ) {
+    return 'student';
+  }
+
+  return 'all';
+};
+
+/**
+ * Check whether a notification document belongs in a specific user's inbox for their current active role
+ */
+export const isNotificationVisibleToUser = (notif, userId, callerRole) => {
+  if (!notif || !userId) return false;
+
+  // Never show notifications explicitly dismissed by this user
+  if (Array.isArray(notif.dismissedBy) && notif.dismissedBy.includes(userId)) {
+    return false;
+  }
+
+  // Recipient match check
+  const isBroadcast = notif.recipientId === 'all';
+  if (!isBroadcast && notif.recipientId !== userId) {
+    return false;
+  }
+
+  // Prevent broadcast self-echo (e.g. a user seeing their own broadcast submission)
+  if (isBroadcast && notif.senderId && notif.senderId === userId) {
+    return false;
+  }
+
+  const intendedRole = inferNotificationRecipientRole(notif);
+  if (intendedRole !== 'all' && intendedRole !== callerRole) {
+    return false;
+  }
+
+  return true;
+};
+
+/**
+ * Helper to create a notification in DB and emit via socket io to the exact recipient / role room
  */
 export const createAndSendNotification = async (appOrIo, data) => {
   try {
     const notificationId = `notif_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const resolvedRole = inferNotificationRecipientRole(data);
+
     const newNotification = new Notification({
       notificationId,
       recipientId: data.recipientId || 'all',
+      recipientRole: resolvedRole,
       senderId: data.senderId || 'system',
       senderName: data.senderName || 'System',
       type: data.type || 'system',
@@ -24,13 +134,14 @@ export const createAndSendNotification = async (appOrIo, data) => {
       link: data.link || '',
       metadata: data.metadata || {},
       readBy: [],
+      dismissedBy: [],
       isRead: false,
       createdAt: new Date()
     });
 
     await newNotification.save();
 
-    // Socket IO broadcast or direct room notification
+    // Socket IO role-scoped broadcast or direct user room notification
     let io = null;
     if (appOrIo) {
       if (typeof appOrIo.get === 'function') {
@@ -43,7 +154,11 @@ export const createAndSendNotification = async (appOrIo, data) => {
     if (io) {
       const payload = newNotification.toObject();
       if (newNotification.recipientId === 'all') {
-        io.emit('new_notification', payload);
+        if (resolvedRole === 'admin' || resolvedRole === 'teacher' || resolvedRole === 'student') {
+          io.to(`role:${resolvedRole}`).emit('new_notification', payload);
+        } else {
+          io.emit('new_notification', payload);
+        }
       } else {
         io.to(newNotification.recipientId).emit('new_notification', payload);
       }
@@ -58,9 +173,12 @@ export const createAndSendNotification = async (appOrIo, data) => {
     ) {
       runInBackground((async () => {
         const recipient = await User.findOne({ userId: recipientId })
-          .select('email name')
+          .select('email name role isAdmin')
           .lean();
         if (!recipient || !isDeliverableEmail(recipient.email)) return;
+
+        const recipientRoleNow = normalizeNotificationRole(recipient);
+        if (resolvedRole !== 'all' && recipientRoleNow !== resolvedRole) return;
 
         await sendGeneralAlertEmail({
           email: recipient.email,
@@ -82,7 +200,7 @@ export const createAndSendNotification = async (appOrIo, data) => {
 
 /**
  * GET /api/notifications
- * Get notifications for current user (personal + broadcast 'all')
+ * Get notifications strictly scoped to current user AND their active role
  */
 export const getNotifications = async (req, res) => {
   try {
@@ -91,31 +209,45 @@ export const getNotifications = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
 
-    const limit = parseInt(req.query.limit, 10) || 50;
+    const callerRole = normalizeNotificationRole(req.user);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
 
-    const notifications = await Notification.find({
+    // Fetch candidate records and apply strict role + legacy inference filtering
+    const candidates = await Notification.find({
+      dismissedBy: { $ne: userId },
       $or: [
         { recipientId: userId },
-        { recipientId: 'all' }
+        {
+          recipientId: 'all',
+          senderId: { $ne: userId },
+          $or: [
+            { recipientRole: callerRole },
+            { recipientRole: 'all' },
+            { recipientRole: { $exists: false } }
+          ]
+        }
       ]
     })
       .sort({ createdAt: -1 })
-      .limit(limit)
+      .limit(limit * 3)
       .lean();
 
-    // Map isRead for the calling user
-    const formatted = (notifications || []).map(notif => {
-      const isReadForUser = notif.recipientId === 'all'
-        ? (Array.isArray(notif.readBy) && notif.readBy.includes(userId))
-        : (notif.isRead || (Array.isArray(notif.readBy) && notif.readBy.includes(userId)));
+    const formatted = (candidates || [])
+      .filter(notif => isNotificationVisibleToUser(notif, userId, callerRole))
+      .slice(0, limit)
+      .map(notif => {
+        const isReadForUser = notif.recipientId === 'all'
+          ? (Array.isArray(notif.readBy) && notif.readBy.includes(userId))
+          : (notif.isRead || (Array.isArray(notif.readBy) && notif.readBy.includes(userId)));
 
-      return {
-        ...notif,
-        isRead: Boolean(isReadForUser)
-      };
-    });
+        return {
+          ...notif,
+          recipientRole: inferNotificationRecipientRole(notif),
+          isRead: Boolean(isReadForUser)
+        };
+      });
 
-    res.json({ success: true, notifications: formatted });
+    res.json({ success: true, notifications: formatted, role: callerRole });
   } catch (error) {
     console.error('❌ Error fetching notifications:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch notifications', error: error.message });
@@ -124,6 +256,7 @@ export const getNotifications = async (req, res) => {
 
 /**
  * GET /api/notifications/unread-count
+ * Strictly counts unread notifications visible to the user's current role
  */
 export const getUnreadCount = async (req, res) => {
   try {
@@ -132,14 +265,32 @@ export const getUnreadCount = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
 
-    const unreadCount = await Notification.countDocuments({
+    const callerRole = normalizeNotificationRole(req.user);
+
+    const unreadCandidates = await Notification.find({
+      dismissedBy: { $ne: userId },
       $or: [
         { recipientId: userId, isRead: false, readBy: { $ne: userId } },
-        { recipientId: 'all', readBy: { $ne: userId } }
+        {
+          recipientId: 'all',
+          senderId: { $ne: userId },
+          readBy: { $ne: userId },
+          $or: [
+            { recipientRole: callerRole },
+            { recipientRole: 'all' },
+            { recipientRole: { $exists: false } }
+          ]
+        }
       ]
-    });
+    })
+      .select('recipientId recipientRole senderId type link dismissedBy readBy isRead')
+      .lean();
 
-    res.json({ success: true, count: unreadCount });
+    const unreadCount = (unreadCandidates || []).filter(notif =>
+      isNotificationVisibleToUser(notif, userId, callerRole)
+    ).length;
+
+    res.json({ success: true, count: unreadCount, role: callerRole });
   } catch (error) {
     console.error('❌ Error getting unread notification count:', error);
     res.status(500).json({ success: false, message: 'Failed to get unread count', error: error.message });
@@ -196,19 +347,44 @@ export const markAllAsRead = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
 
-    // Update direct notifications
-    await Notification.updateMany(
-      { recipientId: userId, isRead: false },
-      { $set: { isRead: true }, $addToSet: { readBy: userId } }
+    const callerRole = normalizeNotificationRole(req.user);
+
+    const unreadCandidates = await Notification.find({
+      dismissedBy: { $ne: userId },
+      $or: [
+        { recipientId: userId, isRead: false, readBy: { $ne: userId } },
+        {
+          recipientId: 'all',
+          senderId: { $ne: userId },
+          readBy: { $ne: userId }
+        }
+      ]
+    })
+      .select('_id recipientId recipientRole senderId type link dismissedBy')
+      .lean();
+
+    const visibleDocs = (unreadCandidates || []).filter(notif =>
+      isNotificationVisibleToUser(notif, userId, callerRole)
     );
 
-    // Update broadcast notifications
-    await Notification.updateMany(
-      { recipientId: 'all', readBy: { $ne: userId } },
-      { $addToSet: { readBy: userId } }
-    );
+    const directIds = visibleDocs.filter(n => n.recipientId === userId).map(n => n._id);
+    const broadcastIds = visibleDocs.filter(n => n.recipientId === 'all').map(n => n._id);
 
-    res.json({ success: true, message: 'All notifications marked as read' });
+    if (directIds.length > 0) {
+      await Notification.updateMany(
+        { _id: { $in: directIds } },
+        { $set: { isRead: true }, $addToSet: { readBy: userId } }
+      );
+    }
+
+    if (broadcastIds.length > 0) {
+      await Notification.updateMany(
+        { _id: { $in: broadcastIds } },
+        { $addToSet: { readBy: userId } }
+      );
+    }
+
+    res.json({ success: true, message: 'All role notifications marked as read' });
   } catch (error) {
     console.error('❌ Error marking all notifications as read:', error);
     res.status(500).json({ success: false, message: 'Failed to update notifications', error: error.message });
@@ -217,6 +393,7 @@ export const markAllAsRead = async (req, res) => {
 
 /**
  * DELETE /api/notifications/:id
+ * Direct notifications are deleted; role/global broadcasts are dismissed only for the calling user
  */
 export const deleteNotification = async (req, res) => {
   try {
@@ -235,8 +412,15 @@ export const deleteNotification = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Notification not found' });
     }
 
-    // Only recipient or admin can delete
-    if (notification.recipientId !== userId && req.user?.role !== 'admin' && notification.recipientId !== 'all') {
+    if (notification.recipientId === 'all') {
+      await Notification.updateOne(
+        { _id: notification._id },
+        { $addToSet: { dismissedBy: userId, readBy: userId } }
+      );
+      return res.json({ success: true, message: 'Notification dismissed for user' });
+    }
+
+    if (notification.recipientId !== userId && req.user?.role !== 'admin') {
       return res.status(403).json({ success: false, message: 'Permission denied' });
     }
 

@@ -443,7 +443,7 @@ export const SpatialRouteStage: React.FC<SpatialRouteStageProps> = ({
                 }
             }
         } else {
-            // Vertical Teacher Sidebar spatial transition (780ms C2-smooth glide + card inertia)
+            // Vertical teacher workspace transition (780ms C2-smooth glide + card inertia)
             if (exitEl) {
                 stageAnimation(
                     exitEl.animate(buildVerticalExitKeyframes(dir, vTravel), {
@@ -547,7 +547,8 @@ export const SpatialRouteStage: React.FC<SpatialRouteStageProps> = ({
         metaExitingKey,
         metaDir,
         metaDurationMs,
-        metaAxis
+        metaAxis,
+        axis
     ]);
 
     return (

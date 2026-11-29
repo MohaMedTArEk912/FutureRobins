@@ -1,5 +1,6 @@
-import React, { Suspense, lazy, useEffect, useState, useMemo, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { LayoutDashboard } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
 import { useNotification } from '../context/NotificationContext';
 import { useOptionalAuth } from '../context/AuthContext';
@@ -7,10 +8,9 @@ import { useTheme } from '../context/ThemeContext';
 import { useSecretGame } from '../context/SecretGameContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useNavArrangement } from '../context/NavArrangementContext';
-import { TeacherWorkspaceProvider, useTeacherWorkspace } from '../context/TeacherWorkspaceContext';
+import { TeacherWorkspaceProvider } from '../context/TeacherWorkspaceContext';
 import { PersistentShellProvider } from '../context/PersistentShellContext';
 import { getTeacherThemeStyles } from '../components/teacher/teacherTheme';
-import TeacherSidebar from '../components/teacher/TeacherSidebar';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import BottomNav from '../components/BottomNav';
@@ -23,6 +23,7 @@ import { RoamingStudyBuddy } from '../components/buddy/RoamingStudyBuddy';
 import { NavbarCustomizerModal } from '../components/nav/NavbarCustomizerModal';
 import { SwordsSvg } from '../components/common/BrandIcons';
 import { prefetchPrimaryRoutes } from '../lib/routePrefetch';
+import { isNotificationForUserRole } from '../utils/notificationRoleFilter';
 
 const NoirSnakeGameOverlay = lazy(() => import('../components/arcade/NoirSnakeGameOverlay'));
 const BentoArcadeOverlay = lazy(() => import('../components/arcade/BentoArcadeOverlay'));
@@ -35,6 +36,7 @@ const AppShellFrame: React.FC<{
     const currentUser = auth?.currentUser ?? null;
     const logout = auth?.logout;
     const { theme, isBento } = useTheme();
+    const { tx } = useLanguage();
     const { phase, isChromeHidden } = useSecretGame();
     const isSecretTransitioning = phase !== 'idle';
     // CRITICAL: Never apply `transform` (`scale-*`/`translate-*`) or `will-change: transform` while idle!
@@ -47,60 +49,24 @@ const AppShellFrame: React.FC<{
             : '';
     const location = useLocation();
     const navigate = useNavigate();
-    const contentScrollRef = useRef<HTMLDivElement | null>(null);
-    const styles = useMemo(() => getTeacherThemeStyles(theme), [theme]);
-    const {
-        activeSection,
-        navigateToSection,
-        myClasses,
-        selectedClassId,
-        setSelectedClassId,
-        activeClan,
-        sidebarCollapsed,
-        setSidebarCollapsed,
-        mobileDrawerOpen,
-        setMobileDrawerOpen
-    } = useTeacherWorkspace();
-
-    const showTeacherSidebarShell = currentUser?.role === 'teacher' && !isQuizOrGame;
-    const showPersistentStudentShell = !showTeacherSidebarShell && !isQuizOrGame && !isStandaloneViewport;
-
-    useEffect(() => {
-        contentScrollRef.current?.scrollTo({ top: 0 });
-    }, [location.pathname, activeSection]);
-
-    // Teacher Sidebar Shell with vertical spatial transitions
-    if (showTeacherSidebarShell) {
+    if (currentUser?.role === 'teacher' && !isQuizOrGame) {
+        const styles = getTeacherThemeStyles(theme);
+        const isDashboard = ['/', '/dashboard', '/teacher'].includes(location.pathname.replace(/\/+$/, '') || '/');
         return (
             <PersistentShellProvider inPersistentShell={false}>
-                <div className={`min-h-dvh lg:h-dvh lg:overflow-hidden flex flex-col transition-colors relative ${styles.pageShell}`}>
+                <div className={`min-h-dvh flex flex-col transition-colors relative ${styles.pageShell}`}>
                     <AmbientBackground />
                     <div
                         aria-hidden={isChromeHidden || undefined}
-                        className={`flex-1 min-h-0 relative z-10 w-full max-w-[1520px] mx-auto px-3 sm:px-5 py-4 lg:py-0 flex flex-col lg:flex-row gap-5 ${chromeTransitionClass}`}
+                        className={`flex-1 min-w-0 relative z-10 w-full max-w-[1680px] mx-auto px-3 sm:px-5 py-4 flex flex-col gap-4 ${chromeTransitionClass}`}
                     >
-                        <div className="lg:py-3 lg:h-full shrink-0">
-                            <TeacherSidebar
-                                user={currentUser}
-                                styles={styles}
-                                activeSection={activeSection}
-                                onSelectSection={(section) => navigateToSection(section)}
-                                myClasses={myClasses}
-                                selectedClassId={selectedClassId}
-                                activeClan={activeClan}
-                                onSelectClass={(id) => setSelectedClassId(id)}
-                                collapsed={sidebarCollapsed}
-                                onToggleCollapse={() => setSidebarCollapsed(prev => !prev)}
-                                mobileOpen={mobileDrawerOpen}
-                                onSetMobileOpen={setMobileDrawerOpen}
-                            />
-                        </div>
-                        <div
-                            ref={contentScrollRef}
-                            className="flex-1 min-w-0 min-h-0 w-full flex flex-col lg:h-full lg:overflow-y-auto lg:overflow-x-hidden lg:py-3 lg:pl-1.5 lg:pr-4"
-                        >
-                            <SpatialRouteStage axis="y" />
-                        </div>
+                        {!isDashboard && (
+                            <Link to="/" className={`self-start inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs ${styles.secondaryBtn}`}>
+                                <LayoutDashboard className="size-4" aria-hidden="true" />
+                                {tx('Teacher Dashboard', 'لوحة تحكم المدرس')}
+                            </Link>
+                        )}
+                        <SpatialRouteStage axis="y" />
                     </div>
                 </div>
             </PersistentShellProvider>
@@ -110,7 +76,7 @@ const AppShellFrame: React.FC<{
     // Standard Student / Guest / Admin Browsing Shell:
     // Keeps AmbientBackground (live snake), Navbar (gliding pill), Footer, and BottomNav mounted
     // while SpatialRouteStage grabs & swaps pages cleanly in navbar link order.
-    if (showPersistentStudentShell) {
+    if (!isQuizOrGame && !isStandaloneViewport) {
         const handleLogout = () => {
             logout?.();
             navigate('/login', { replace: true });
@@ -270,7 +236,18 @@ const MainLayout: React.FC = () => {
             }
         };
 
-        const handleNewNotification = (payload: { type?: string; title?: string; message?: string; link?: string }) => {
+        const handleNewNotification = (payload: {
+            recipientId?: string;
+            recipientRole?: 'all' | 'student' | 'teacher' | 'admin';
+            senderId?: string;
+            type?: string;
+            title?: string;
+            message?: string;
+            link?: string;
+        }) => {
+            if (!isNotificationForUserRole(payload as never, currentUser?.userId, currentUser?.role)) {
+                return;
+            }
             if (payload?.type === 'tournament_invite') {
                 showNotification('info', payload.message || tx('You were invited to a tournament!', 'اتدعيت لبطولة جديدة!'), {
                     title: payload.title || tx('🏆 Tournament Invite', '🏆 دعوة بطولة'),
@@ -319,7 +296,7 @@ const MainLayout: React.FC = () => {
             socket.off('new_notification', handleNewNotification);
             socket.off('tournament_request_status', handleTournamentRequestStatus);
         };
-    }, [socket, showNotification, navigate, updateUser, refreshUser, location.pathname, currentUser?.userId, tx]);
+    }, [socket, showNotification, navigate, updateUser, refreshUser, location.pathname, currentUser?.userId, currentUser?.role, tx]);
 
     const acceptInvite = () => {
         if (!gameInvite) return;

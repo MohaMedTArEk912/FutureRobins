@@ -17,14 +17,9 @@ export interface TeacherThemeStyles {
     isBento: boolean;
     isDark: boolean;
     pageShell: string;
-    sidebarShell: string;
-    sidebarHeaderBorder: string;
-    sidebarSwitcherBox: string;
-    sidebarSectionLabel: string;
     navItemActive: string;
     navItemIdle: string;
     navBadgeActive: string;
-    navBadgeIdle: string;
     surfaceCard: string;
     subtleBox: string;
     heroBanner: string;
@@ -46,7 +41,6 @@ export interface TeacherThemeStyles {
     themeSwitcherBox: string;
     themeOptionActive: string;
     themeOptionIdle: string;
-    mobileTopBar: string;
 }
 
 export function getTeacherThemeStyles(theme: AppTheme): TeacherThemeStyles {
@@ -58,14 +52,9 @@ export function getTeacherThemeStyles(theme: AppTheme): TeacherThemeStyles {
             isBento: true,
             isDark: false,
             pageShell: 'bg-transparent text-black',
-            sidebarShell: 'bg-white text-black border-[3px] border-black shadow-[6px_6px_0px_#000]',
-            sidebarHeaderBorder: 'border-b-2 border-black',
-            sidebarSwitcherBox: 'bg-[#fef9c3] border-2 border-black shadow-[3px_3px_0px_#000]',
-            sidebarSectionLabel: 'text-black/70 font-black',
             navItemActive: 'bg-[#bef264] text-black border-2 border-black shadow-[3px_3px_0px_#000] font-black',
             navItemIdle: 'text-black/80 hover:text-black hover:bg-[#f1f5f9] border-2 border-transparent hover:border-black/20 font-bold',
             navBadgeActive: 'bg-white text-black border border-black',
-            navBadgeIdle: 'bg-[#e0f2fe] text-black border border-black',
             surfaceCard: 'bg-white text-black border-[3px] border-black shadow-[5px_5px_0px_#000]',
             subtleBox: 'bg-[#f8fafc] text-black border-2 border-black shadow-[2px_2px_0px_#000]',
             heroBanner: 'bg-[#fde047] text-black border-[3px] border-black shadow-[6px_6px_0px_#000]',
@@ -95,8 +84,7 @@ export function getTeacherThemeStyles(theme: AppTheme): TeacherThemeStyles {
             },
             themeSwitcherBox: 'bg-[#f8fafc] border-2 border-black',
             themeOptionActive: 'bg-[#fde047] text-black border-2 border-black shadow-[1px_1px_0px_#000] font-black',
-            themeOptionIdle: 'text-black/70 hover:text-black font-bold border-2 border-transparent',
-            mobileTopBar: 'bg-white text-black border-2 border-black shadow-[4px_4px_0px_#000]'
+            themeOptionIdle: 'text-black/70 hover:text-black font-bold border-2 border-transparent'
         };
     }
 
@@ -105,14 +93,9 @@ export function getTeacherThemeStyles(theme: AppTheme): TeacherThemeStyles {
         isBento: false,
         isDark: true,
         pageShell: 'bg-[#0a0908] text-[#f5f3ec]',
-        sidebarShell: 'bg-[#141210] text-[#f5f3ec] border-[1.5px] border-[#2b2722] shadow-[0_5px_0_#050504]',
-        sidebarHeaderBorder: 'border-b border-[#2b2722]',
-        sidebarSwitcherBox: 'bg-[#1c1917] border border-[#2f2a24]',
-        sidebarSectionLabel: 'text-[#a8a29e] font-extrabold',
         navItemActive: 'bg-[#bef264] text-[#0a0908] shadow-[0_3px_0_#050504] border border-[#bef264] font-black',
         navItemIdle: 'text-[#b5aea4] hover:text-[#f5f3ec] hover:bg-[#1c1917] border border-transparent font-semibold',
         navBadgeActive: 'bg-[#0a0908]/15 text-[#0a0908] font-black',
-        navBadgeIdle: 'bg-[#1c1917] text-[#d6d0c7] border border-[#2f2a24]',
         surfaceCard: 'bg-[#141210] text-[#f5f3ec] border-[1.5px] border-[#2b2722] shadow-[0_4px_0_#050504]',
         subtleBox: 'bg-[#1c1917] text-[#f5f3ec] border border-[#2f2a24]',
         heroBanner: 'bg-[#141210] text-[#f5f3ec] border-[1.5px] border-[#2b2722] border-t-[3px] border-t-[#fde047] shadow-[0_5px_0_#050504]',
@@ -143,6 +126,5 @@ export function getTeacherThemeStyles(theme: AppTheme): TeacherThemeStyles {
         themeSwitcherBox: 'bg-[#0e0d0b] border border-[#2b2722]',
         themeOptionActive: 'bg-[#bef264] text-[#0a0908] font-black',
         themeOptionIdle: 'text-[#a8a29e] hover:text-[#f5f3ec] font-semibold',
-        mobileTopBar: 'bg-[#11100e] text-[#f5f3ec] border-[1.5px] border-[#2b2722] shadow-[0_4px_0_#050504]'
     };
 }

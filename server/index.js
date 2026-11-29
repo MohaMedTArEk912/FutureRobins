@@ -370,9 +370,47 @@ if (io) io.on('connection', (socket) => {
     console.log('✅ Client connected:', socket.id);
   }
   
-  socket.on('join_user', (userId) => {
+  socket.on('join_user', async (payload) => {
+    const rawUserId = typeof payload === 'string' ? payload : payload?.userId;
+    const hintRole = typeof payload === 'object' && payload !== null ? payload.role : undefined;
+    const userId = typeof rawUserId === 'string' ? rawUserId.trim() : '';
+    if (!userId) return;
+
+    // Leave previous user/role rooms if socket switched user or role on the same tab
+    if (socket.userId && socket.userId !== userId) {
+      socket.leave(socket.userId);
+      const prevSockets = onlineUsers.get(socket.userId);
+      if (prevSockets) {
+        prevSockets.delete(socket.id);
+        if (prevSockets.size === 0) {
+          onlineUsers.delete(socket.userId);
+          io.emit('user_offline', { userId: socket.userId });
+        }
+      }
+    }
+    socket.leave('role:admin');
+    socket.leave('role:teacher');
+    socket.leave('role:student');
+
     socket.userId = userId; // Store userId on socket
     socket.join(userId);
+
+    // Join verified role room so role-scoped notifications only reach matching active roles
+    let effectiveRole = hintRole === 'admin' ? 'admin' : hintRole === 'teacher' ? 'teacher' : 'student';
+    try {
+      const dbUser = await User.findOne({ userId }).select('role isAdmin').lean();
+      if (dbUser) {
+        effectiveRole = (dbUser.role === 'admin' || dbUser.isAdmin === true)
+          ? 'admin'
+          : dbUser.role === 'teacher'
+            ? 'teacher'
+            : 'student';
+      }
+    } catch {
+      // Fall back to normalized hintRole if DB lookup is momentarily unavailable
+    }
+    socket.userRole = effectiveRole;
+    socket.join(`role:${effectiveRole}`);
     
     // Track presence
     const wasOnline = onlineUsers.has(userId);
@@ -387,7 +425,7 @@ if (io) io.on('connection', (socket) => {
     }
     
     if (process.env.NODE_ENV !== 'production') {
-      console.log(`👤 User ${userId} joined their room (online: ${onlineUsers.size} users)`);
+      console.log(`👤 User ${userId} (${effectiveRole}) joined room (online: ${onlineUsers.size} users)`);
     }
   });
 
