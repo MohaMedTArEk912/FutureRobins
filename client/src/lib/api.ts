@@ -2976,6 +2976,32 @@ export const api = {
             throw new Error(data.message || 'Study Buddy is taking a quick breather. Try again shortly!');
         }
         return data;
+    },
+
+    async getWorkspaceLayout(scope: 'admin' | 'teacher'): Promise<{ layout: Record<string, unknown> | null }> {
+        const response = await fetchWithFallback(`/users/workspace-layout/${scope}`, {
+            method: 'GET',
+            headers: getHeaders(),
+        });
+        if (!response.ok) {
+            return { layout: null };
+        }
+        return response.json().catch(() => ({ layout: null }));
+    },
+
+    async saveWorkspaceLayout(
+        scope: 'admin' | 'teacher',
+        layout: Record<string, unknown>
+    ): Promise<{ layout: Record<string, unknown> | null }> {
+        const response = await fetchWithFallback(`/users/workspace-layout/${scope}`, {
+            method: 'PUT',
+            headers: getHeaders(),
+            body: JSON.stringify({ layout }),
+        });
+        if (!response.ok) {
+            return { layout: null };
+        }
+        return response.json().catch(() => ({ layout: null }));
     }
 };
 

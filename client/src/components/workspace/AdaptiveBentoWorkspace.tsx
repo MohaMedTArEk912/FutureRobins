@@ -14,12 +14,15 @@ import {
     readBentoWorkspacePrefs,
     writeBentoWorkspacePrefs,
     createDefaultBentoPrefs,
+    sanitizeBentoWorkspacePrefs,
+    hasCustomBentoPrefs,
     packBentoMosaicCards,
     cycleBentoSizeTier,
     type BentoRoleScope,
     type BentoCardSizeTier,
     type BentoWorkspacePrefs
 } from '../../utils/bentoWorkspacePrefs';
+import { api } from '../../lib/api';
 import './workspaceMotion.css';
 
 export type BentoAccentTone = 'yellow' | 'lime' | 'sky' | 'peach' | 'violet' | 'rose' | 'teal' | 'slate';
@@ -220,16 +223,87 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
         return prefsState.prefs;
     }, [prefsState, prefsOwnerKey, scope, userId, defaultIds]);
 
+    const syncTimerRef = useRef<number | null>(null);
+    const defaultIdsRef = useRef(defaultIds);
+    useEffect(() => {
+        defaultIdsRef.current = defaultIds;
+    }, [defaultIds]);
+
+    const scheduleRemoteSync = useCallback((next: BentoWorkspacePrefs) => {
+        if (!userId) return;
+        if (syncTimerRef.current) {
+            window.clearTimeout(syncTimerRef.current);
+        }
+        syncTimerRef.current = window.setTimeout(() => {
+            syncTimerRef.current = null;
+            void api.saveWorkspaceLayout(scope, next as unknown as Record<string, unknown>).catch(() => {
+                // Keep cookie/localStorage copy even when offline
+            });
+        }, 400);
+    }, [scope, userId]);
+
+    useEffect(() => {
+        if (!userId) return;
+        let cancelled = false;
+
+        void api.getWorkspaceLayout(scope).then(({ layout }) => {
+            if (cancelled) return;
+            const ids = defaultIdsRef.current;
+            const localPrefs = readBentoWorkspacePrefs(scope, userId, ids);
+
+            if (layout) {
+                const remotePrefs = sanitizeBentoWorkspacePrefs(
+                    layout as Partial<BentoWorkspacePrefs>,
+                    ids
+                );
+                const localTs = localPrefs.updatedAt || 0;
+                const remoteTs = remotePrefs.updatedAt || 0;
+
+                if (remoteTs > localTs || (!hasCustomBentoPrefs(localPrefs) && hasCustomBentoPrefs(remotePrefs))) {
+                    writeBentoWorkspacePrefs(scope, userId, remotePrefs);
+                    setPrefsState({ ownerKey: prefsOwnerKey, prefs: remotePrefs });
+                    return;
+                }
+            }
+
+            if (hasCustomBentoPrefs(localPrefs)) {
+                const stamped: BentoWorkspacePrefs = {
+                    ...localPrefs,
+                    updatedAt: localPrefs.updatedAt || Date.now()
+                };
+                writeBentoWorkspacePrefs(scope, userId, stamped);
+                void api.saveWorkspaceLayout(scope, stamped as unknown as Record<string, unknown>).catch(() => {});
+            }
+        }).catch(() => {});
+
+        return () => {
+            cancelled = true;
+            if (syncTimerRef.current) {
+                window.clearTimeout(syncTimerRef.current);
+                syncTimerRef.current = null;
+            }
+        };
+    }, [scope, userId, prefsOwnerKey]);
+
     const updatePrefs = useCallback((updater: (prev: BentoWorkspacePrefs) => BentoWorkspacePrefs) => {
+        let nextToSync: BentoWorkspacePrefs | null = null;
         setPrefsState(prevState => {
             const current = prevState.ownerKey === prefsOwnerKey
                 ? prevState.prefs
                 : readBentoWorkspacePrefs(scope, userId, defaultIds);
-            const next = updater(current);
+            const updated = updater(current);
+            const next: BentoWorkspacePrefs = {
+                ...updated,
+                updatedAt: Date.now()
+            };
             writeBentoWorkspacePrefs(scope, userId, next);
+            nextToSync = next;
             return { ownerKey: prefsOwnerKey, prefs: next };
         });
-    }, [prefsOwnerKey, scope, userId, defaultIds]);
+        if (nextToSync) {
+            scheduleRemoteSync(nextToSync);
+        }
+    }, [prefsOwnerKey, scope, userId, defaultIds, scheduleRemoteSync]);
 
     const [isArranging, setIsArranging] = useState(false);
     const [{ open: previewModuleId, closing: closingPreviewId }, setPreview] = useState<{
@@ -543,7 +617,7 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
 
         return (
             <div ref={stageRef} className="bento-expanded-stage w-full flex-1 min-h-0 flex flex-col gap-3 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-[0.99] motion-safe:duration-200">
-                <nav aria-label="Workspace modules" className={`${scope === 'teacher' ? 'flex flex-wrap' : 'xl:hidden flex overflow-x-auto no-scrollbar'} items-center gap-2 p-2 rounded-2xl ${
+                <nav aria-label="Workspace modules" className={`${scope === 'teacher' ? 'flex overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap' : 'xl:hidden flex overflow-x-auto no-scrollbar'} items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl ${
                     isBento
                         ? 'bg-white/95 border-2 border-black shadow-[3px_3px_0px_#000]'
                         : 'bg-[#141210]/95 border border-[#2b2722]'
@@ -592,7 +666,7 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                 : `bg-[#141210] text-[#f5f3ec] border-[1.5px] border-[#2b2722] border-t-[3px] ${activeTone.noirBorder} shadow-[0_8px_0_#050504]`
                         }`}
                     >
-                        <div className={`grid w-full shrink-0 items-center gap-3 px-4 py-3 sm:px-6 ${
+                        <div className={`grid w-full shrink-0 items-center gap-2.5 sm:gap-3 px-3.5 py-2.5 sm:px-6 sm:py-3 ${
                             scope === 'teacher'
                                 ? 'grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_minmax(0,auto)_auto]'
                                 : 'grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'
@@ -736,26 +810,26 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                 )}
 
                 {/* Outer Fixed-Edge Container */}
-                <div className={`flex-1 min-w-0 rounded-[2rem] p-3.5 sm:p-5 space-y-3.5 ${
+                <div className={`flex-1 min-w-0 rounded-3xl sm:rounded-[2rem] p-3 sm:p-5 space-y-3 sm:space-y-3.5 ${
                     isBento
                         ? 'bg-white/90 border-[3px] border-black shadow-[7px_7px_0px_#000]'
                         : 'bg-[#11100e]/90 border-[1.5px] border-[#2b2722] shadow-[0_6px_0_#050504]'
                 }`}>
                     {/* Minimal Clean Control Bar */}
-                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                        <div className={`p-0.5 rounded-xl flex items-center gap-0.5 ${
+                    <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
+                        <div className={`inline-flex h-8 p-0.5 rounded-xl items-center gap-0.5 ${
                             isBento
-                                ? 'bg-[#f1f5f9] border-2 border-black'
-                                : 'bg-[#191613] border border-[#2b2722]'
+                                ? 'bg-[#f1f5f9] border-2 border-black shadow-[2px_2px_0px_#000]'
+                                : 'bg-[#191613] border border-[#2f2a24]'
                         }`}>
                             <button
                                 type="button"
                                 onClick={() => handleSetMode('smart')}
-                                className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all ${
+                                className={`h-full px-3 rounded-[10px] text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all ${
                                     prefs.mode === 'smart'
                                         ? isBento
                                             ? 'bg-[#bef264] text-black border border-black'
-                                            : 'bg-[#bef264] text-[#0a0908]'
+                                            : 'bg-[#bef264] text-[#0a0908] shadow-sm'
                                         : isBento
                                             ? 'text-slate-700 hover:text-black'
                                             : 'text-[#a8a29e] hover:text-[#f5f3ec]'
@@ -766,11 +840,11 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                             <button
                                 type="button"
                                 onClick={() => handleSetMode('manual')}
-                                className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all ${
+                                className={`h-full px-3 rounded-[10px] text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all ${
                                     prefs.mode === 'manual'
                                         ? isBento
                                             ? 'bg-[#93c5fd] text-black border border-black'
-                                            : 'bg-[#bae6fd] text-[#0a0908]'
+                                            : 'bg-[#bae6fd] text-[#0a0908] shadow-sm'
                                         : isBento
                                             ? 'text-slate-700 hover:text-black'
                                             : 'text-[#a8a29e] hover:text-[#f5f3ec]'
@@ -780,42 +854,45 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                             </button>
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (!isArranging && previewModuleId) {
-                                    setPreview({ open: null, closing: previewModuleId });
-                                }
-                                setIsArranging(!isArranging);
-                            }}
-                            className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-all ${
-                                isArranging
-                                    ? isBento
-                                        ? 'bg-[#fde047] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
-                                        : 'bg-[#fde047] text-[#0a0908]'
-                                    : isBento
-                                        ? 'bg-white hover:bg-[#f8fafc] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
-                                        : 'bg-[#1c1917] hover:bg-[#24201c] text-[#f5f3ec] border border-[#2f2a24]'
-                            }`}
-                        >
-                            <SlidersHorizontal className="w-3.5 h-3.5" />
-                            <span>{isArranging ? 'Done' : 'Arrange'}</span>
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                            {isArranging && (Object.keys(prefs.sizes).length > 0 || Object.keys(prefs.clicks).length > 0 || prefs.mode === 'manual') && (
+                                <button
+                                    type="button"
+                                    onClick={handleResetLayout}
+                                    title="Reset layout"
+                                    className={`h-8 px-2.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                                        isBento
+                                            ? 'bg-white hover:bg-[#fecdd3] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
+                                            : 'bg-[#231417] hover:bg-[#32191e] text-[#fda4af] border border-[#fda4af]/35'
+                                    }`}
+                                >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                    <span>Reset</span>
+                                </button>
+                            )}
 
-                        {(Object.keys(prefs.sizes).length > 0 || Object.keys(prefs.clicks).length > 0 || prefs.mode === 'manual') && (
                             <button
                                 type="button"
-                                onClick={handleResetLayout}
-                                title="Reset layout"
-                                className={`p-1.5 rounded-xl cursor-pointer transition-all ${
-                                    isBento
-                                        ? 'bg-white hover:bg-[#fecdd3] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
-                                        : 'bg-[#1c1917] hover:bg-[#2a1418] text-[#a8a29e] hover:text-[#fda4af] border border-[#2f2a24]'
+                                onClick={() => {
+                                    if (!isArranging && previewModuleId) {
+                                        setPreview({ open: null, closing: previewModuleId });
+                                    }
+                                    setIsArranging(!isArranging);
+                                }}
+                                className={`h-8 px-3.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                                    isArranging
+                                        ? isBento
+                                            ? 'bg-[#fde047] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
+                                            : 'bg-[#fde047] text-[#0a0908]'
+                                        : isBento
+                                            ? 'bg-white hover:bg-[#f8fafc] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
+                                            : 'bg-[#1c1917] hover:bg-[#26221e] text-[#f5f3ec] border border-[#2f2a24]'
                                 }`}
                             >
-                                <RotateCcw className="w-3.5 h-3.5" />
+                                <SlidersHorizontal className="w-3.5 h-3.5" />
+                                <span>{isArranging ? 'Done' : 'Arrange'}</span>
                             </button>
-                        )}
+                        </div>
                     </div>
 
                     {/* STAGE 1: FLUSH-EDGE 24-COLUMN ASYMMETRIC BENTO MOSAIC */}
@@ -874,12 +951,12 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                     }}
                                     className={`${mobSpanClass} ${smSpanClass} ${lgSpanClass} group relative flex min-w-0 flex-col justify-between transition-all select-none ${
                                         isSmall
-                                            ? 'rounded-2xl p-3 min-h-[104px] gap-2'
+                                            ? 'rounded-2xl p-3 min-h-[100px] sm:min-h-[104px] gap-2'
                                             : isMedium
-                                                ? 'rounded-[1.4rem] p-4 min-h-[148px] gap-2.5'
+                                                ? 'rounded-[1.3rem] sm:rounded-[1.4rem] p-3.5 sm:p-4 min-h-[116px] sm:min-h-[148px] gap-2 sm:gap-2.5'
                                                 : isXL
-                                                    ? 'rounded-[1.75rem] p-5 sm:p-6 min-h-[214px] gap-3.5'
-                                                    : 'rounded-[1.6rem] p-4 sm:p-5 min-h-[182px] gap-3'
+                                                    ? 'rounded-[1.4rem] sm:rounded-[1.75rem] p-4 sm:p-6 min-h-[136px] sm:min-h-[214px] gap-2.5 sm:gap-3.5'
+                                                    : 'rounded-[1.35rem] sm:rounded-[1.6rem] p-3.5 sm:p-5 min-h-[128px] sm:min-h-[182px] gap-2.5 sm:gap-3'
                                     } ${isArranging ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${
                                         isBeingDragged ? 'opacity-50 scale-[0.98]' : ''
                                     } ${

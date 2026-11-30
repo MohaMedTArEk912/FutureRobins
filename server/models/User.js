@@ -85,6 +85,7 @@ const userSchema = new mongoose.Schema({
   unlockedTracks: [{ type: String }], // List of track/subject IDs user has access to
   clanId: { type: String }, // Simplified link to clan
   preferredLanguage: { type: String, enum: ['en', 'ar-EG'], default: null },
+  workspaceLayouts: { type: mongoose.Schema.Types.Mixed, default: {} },
   emailVerified: { type: Boolean, default: false },
   resetPasswordCode: { type: String },
   resetPasswordExpires: { type: Date },

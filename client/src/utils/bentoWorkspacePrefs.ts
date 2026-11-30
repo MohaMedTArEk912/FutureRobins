@@ -8,6 +8,7 @@ export interface BentoWorkspacePrefs {
     order: string[];
     clicks: Record<string, number>;
     sizes: Record<string, BentoCardSizeTier>;
+    updatedAt?: number;
 }
 
 export interface BentoPackableDescriptor {
@@ -107,6 +108,62 @@ export function createDefaultBentoPrefs(defaultIds: string[]): BentoWorkspacePre
     };
 }
 
+export function sanitizeBentoWorkspacePrefs(
+    parsed: Partial<BentoWorkspacePrefs> | null | undefined,
+    defaultIds: string[]
+): BentoWorkspacePrefs {
+    const fallback = createDefaultBentoPrefs(defaultIds);
+    if (!parsed || typeof parsed !== 'object') return fallback;
+
+    const validSet = new Set(defaultIds);
+    const mode: BentoLayoutMode = parsed.mode === 'manual' ? 'manual' : 'smart';
+
+    const savedOrder = Array.isArray(parsed.order)
+        ? parsed.order.filter((id): id is string => typeof id === 'string' && validSet.has(id))
+        : [];
+    const seen = new Set(savedOrder);
+    const mergedOrder = [...savedOrder, ...defaultIds.filter(id => !seen.has(id))];
+
+    const clicks: Record<string, number> = {};
+    if (parsed.clicks && typeof parsed.clicks === 'object') {
+        for (const [id, val] of Object.entries(parsed.clicks)) {
+            if (validSet.has(id) && typeof val === 'number' && Number.isFinite(val) && val > 0) {
+                clicks[id] = Math.min(9999, Math.floor(val));
+            }
+        }
+    }
+
+    const sizes: Record<string, BentoCardSizeTier> = {};
+    if (parsed.sizes && typeof parsed.sizes === 'object') {
+        for (const [id, tier] of Object.entries(parsed.sizes)) {
+            if (validSet.has(id) && (tier === 'sm' || tier === 'md' || tier === 'lg' || tier === 'xl')) {
+                sizes[id] = tier;
+            }
+        }
+    }
+
+    const updatedAt = typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) && parsed.updatedAt > 0
+        ? Math.floor(parsed.updatedAt)
+        : undefined;
+
+    return {
+        v: 1,
+        mode,
+        order: mergedOrder,
+        clicks,
+        sizes,
+        ...(updatedAt ? { updatedAt } : {})
+    };
+}
+
+export function hasCustomBentoPrefs(prefs: BentoWorkspacePrefs): boolean {
+    return (
+        prefs.mode === 'manual' ||
+        Object.keys(prefs.sizes).length > 0 ||
+        Object.keys(prefs.clicks).length > 0
+    );
+}
+
 export function readBentoWorkspacePrefs(
     scope: BentoRoleScope,
     userId: string,
@@ -128,40 +185,7 @@ export function readBentoWorkspacePrefs(
 
     try {
         const parsed = JSON.parse(raw) as Partial<BentoWorkspacePrefs>;
-        const validSet = new Set(defaultIds);
-        const mode: BentoLayoutMode = parsed.mode === 'manual' ? 'manual' : 'smart';
-
-        const savedOrder = Array.isArray(parsed.order)
-            ? parsed.order.filter((id): id is string => typeof id === 'string' && validSet.has(id))
-            : [];
-        const seen = new Set(savedOrder);
-        const mergedOrder = [...savedOrder, ...defaultIds.filter(id => !seen.has(id))];
-
-        const clicks: Record<string, number> = {};
-        if (parsed.clicks && typeof parsed.clicks === 'object') {
-            for (const [id, val] of Object.entries(parsed.clicks)) {
-                if (validSet.has(id) && typeof val === 'number' && Number.isFinite(val) && val > 0) {
-                    clicks[id] = Math.min(9999, Math.floor(val));
-                }
-            }
-        }
-
-        const sizes: Record<string, BentoCardSizeTier> = {};
-        if (parsed.sizes && typeof parsed.sizes === 'object') {
-            for (const [id, tier] of Object.entries(parsed.sizes)) {
-                if (validSet.has(id) && (tier === 'sm' || tier === 'md' || tier === 'lg' || tier === 'xl')) {
-                    sizes[id] = tier;
-                }
-            }
-        }
-
-        return {
-            v: 1,
-            mode,
-            order: mergedOrder,
-            clicks,
-            sizes
-        };
+        return sanitizeBentoWorkspacePrefs(parsed, defaultIds);
     } catch {
         return fallback;
     }

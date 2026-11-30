@@ -680,3 +680,74 @@ export const claimArcadeXp = async (req, res) => {
         res.status(500).json({ message: 'Failed to sync arcade XP' });
     }
 };
+
+const VALID_WORKSPACE_SCOPES = new Set(['admin', 'teacher']);
+const VALID_BENTO_TIERS = new Set(['sm', 'md', 'lg', 'xl']);
+
+const sanitizeWorkspaceLayoutPayload = (raw) => {
+    if (!raw || typeof raw !== 'object') return null;
+    const mode = raw.mode === 'manual' ? 'manual' : 'smart';
+    const order = Array.isArray(raw.order)
+        ? raw.order
+            .filter((id) => typeof id === 'string' && id.length > 0 && id.length <= 64)
+            .slice(0, 40)
+        : [];
+    const clicks = {};
+    if (raw.clicks && typeof raw.clicks === 'object') {
+        for (const [id, val] of Object.entries(raw.clicks).slice(0, 40)) {
+            if (typeof id === 'string' && id.length <= 64 && typeof val === 'number' && Number.isFinite(val) && val > 0) {
+                clicks[id] = Math.min(9999, Math.floor(val));
+            }
+        }
+    }
+    const sizes = {};
+    if (raw.sizes && typeof raw.sizes === 'object') {
+        for (const [id, tier] of Object.entries(raw.sizes).slice(0, 40)) {
+            if (typeof id === 'string' && id.length <= 64 && VALID_BENTO_TIERS.has(tier)) {
+                sizes[id] = tier;
+            }
+        }
+    }
+    const updatedAt = typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) && raw.updatedAt > 0
+        ? Math.floor(raw.updatedAt)
+        : Date.now();
+    return { v: 1, mode, order, clicks, sizes, updatedAt };
+};
+
+export const getWorkspaceLayout = async (req, res) => {
+    try {
+        const scope = String(req.params.scope || '').toLowerCase();
+        if (!VALID_WORKSPACE_SCOPES.has(scope)) {
+            return res.status(400).json({ message: 'Invalid workspace scope' });
+        }
+        const user = await User.findOne({ userId: req.user.userId })
+            .select('workspaceLayouts')
+            .lean();
+        const layout = user?.workspaceLayouts?.[scope] || null;
+        return res.json({ layout });
+    } catch (error) {
+        console.error('Error fetching workspace layout:', error);
+        return res.status(500).json({ message: 'Failed to load workspace layout' });
+    }
+};
+
+export const saveWorkspaceLayout = async (req, res) => {
+    try {
+        const scope = String(req.params.scope || '').toLowerCase();
+        if (!VALID_WORKSPACE_SCOPES.has(scope)) {
+            return res.status(400).json({ message: 'Invalid workspace scope' });
+        }
+        const sanitized = sanitizeWorkspaceLayoutPayload(req.body?.layout ?? req.body);
+        if (!sanitized) {
+            return res.status(400).json({ message: 'Invalid layout payload' });
+        }
+        await User.updateOne(
+            { userId: req.user.userId },
+            { $set: { [`workspaceLayouts.${scope}`]: sanitized } }
+        );
+        return res.json({ layout: sanitized });
+    } catch (error) {
+        console.error('Error saving workspace layout:', error);
+        return res.status(500).json({ message: 'Failed to save workspace layout' });
+    }
+};

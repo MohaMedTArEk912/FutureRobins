@@ -4,6 +4,9 @@ import { verifyUser, verifyAdmin, extractOptionalUser } from '../middleware/auth
 
 const router = express.Router();
 
+router.get('/users/workspace-layout/:scope', verifyUser, userController.getWorkspaceLayout);
+router.put('/users/workspace-layout/:scope', verifyUser, userController.saveWorkspaceLayout);
+
 router.put('/users/:userId', verifyUser, userController.updateUser);
 
 router.delete('/users/:userId', verifyAdmin, userController.deleteUser);

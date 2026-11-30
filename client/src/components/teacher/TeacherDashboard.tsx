@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
     GraduationCap,
@@ -26,7 +26,9 @@ import {
     Gamepad2,
     LogOut,
     MessageSquare,
-    User
+    User,
+    Menu,
+    X
 } from 'lucide-react';
 import type {
     UserData,
@@ -108,6 +110,26 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     const [quickQuizSearch, setQuickQuizSearch] = useState('');
     const [presetUploadTarget, setPresetUploadTarget] = useState<{ trackId: string; moduleId: string } | null>(null);
     const [presentationsVersion, setPresentationsVersion] = useState(0);
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const mobileMenuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!mobileMenuOpen) return;
+        const onPointerDown = (e: MouseEvent) => {
+            if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node)) {
+                setMobileMenuOpen(false);
+            }
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setMobileMenuOpen(false);
+        };
+        document.addEventListener('mousedown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [mobileMenuOpen]);
 
     useEffect(() => {
         if (!activeClan) return;
@@ -1430,26 +1452,50 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         { to: '/leaderboard', label: tx('Rankings', 'المتصدرين'), icon: Award },
         { to: '/social', label: tx('Social Hub', 'السوشيال'), icon: Users }
     ];
-    const actionClass = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs cursor-pointer';
+    const actionClass = 'min-h-8 sm:min-h-9 items-center justify-center gap-1 sm:gap-1.5 rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs cursor-pointer whitespace-nowrap';
 
     return (
-        <main className="flex-1 min-w-0 w-full flex flex-col gap-4">
-            <header data-snake-wall="top" className={`relative z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3 ${styles.surfaceCard}`}>
-                <nav aria-label={tx('Teacher dashboard links', 'روابط لوحة تحكم المدرس')} className="relative flex flex-wrap items-center gap-2">
+        <main className="flex-1 min-w-0 w-full flex flex-col gap-3 sm:gap-4">
+            <header ref={mobileMenuRef} data-snake-wall="top" className={`relative z-30 flex items-center justify-between gap-2 sm:gap-3 rounded-2xl p-2.5 sm:p-3 ${styles.surfaceCard}`}>
+                {/* Mobile Menu Trigger */}
+                <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(prev => !prev)}
+                    aria-expanded={mobileMenuOpen}
+                    aria-label={tx('Menu', 'القائمة')}
+                    className={`inline-flex sm:hidden ${actionClass} ${mobileMenuOpen ? styles.primaryBtn : styles.secondaryBtn}`}
+                >
+                    {mobileMenuOpen ? (
+                        <X className="size-4 shrink-0" aria-hidden="true" />
+                    ) : (
+                        <Menu className="size-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{tx('Menu', 'القائمة')}</span>
+                    {chatUnreadCount > 0 && !mobileMenuOpen && (
+                        <span className={`rounded-full px-1.5 text-[10px] ${styles.pillDanger}`}>
+                            {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+                        </span>
+                    )}
+                </button>
+
+                {/* Desktop Nav Links */}
+                <nav aria-label={tx('Teacher dashboard links', 'روابط لوحة تحكم المدرس')} className="hidden sm:flex relative flex-wrap items-center gap-2">
                     {dashboardLinks.map(({ to, label, icon: Icon }) => (
-                        <Link key={to} to={to} className={`${actionClass} ${styles.secondaryBtn}`}>
+                        <Link key={to} to={to} className={`inline-flex ${actionClass} ${styles.secondaryBtn}`}>
                             <Icon className="size-4 shrink-0" aria-hidden="true" />
                             {label}
                         </Link>
                     ))}
                 </nav>
-                <div className="relative flex flex-wrap items-center justify-end gap-2 ms-auto">
+
+                {/* Right Controls (Desktop: full set, Mobile: role switch + notifications) */}
+                <div className="relative flex items-center justify-end gap-1.5 sm:gap-2 ms-auto">
                     <DemoRoleSwitchButton variant="navbar-mobile" />
                     <button
                         type="button"
                         onClick={() => (isChatOpen ? closeChat() : openChat())}
                         aria-expanded={isChatOpen}
-                        className={`${actionClass} ${isChatOpen ? styles.primaryBtn : styles.secondaryBtn}`}
+                        className={`hidden sm:inline-flex ${actionClass} ${isChatOpen ? styles.primaryBtn : styles.secondaryBtn}`}
                     >
                         <MessageSquare className="size-4 shrink-0" aria-hidden="true" />
                         {tx('Messages', 'الرسائل')}
@@ -1459,7 +1505,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             </span>
                         )}
                     </button>
-                    <Link to="/profile" className={`${actionClass} ${styles.secondaryBtn}`}>
+                    <Link to="/profile" className={`hidden sm:inline-flex ${actionClass} ${styles.secondaryBtn}`}>
                         <User className="size-4 shrink-0" aria-hidden="true" />
                         {tx('Profile', 'الملف الشخصي')}
                     </Link>
@@ -1469,13 +1515,82 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             onLogout();
                             navigate('/login', { replace: true });
                         }}
-                        className={`${actionClass} ${styles.dangerBtn}`}
+                        className={`hidden sm:inline-flex ${actionClass} ${styles.dangerBtn}`}
                     >
                         <LogOut className="size-4 shrink-0" aria-hidden="true" />
                         {tx('Log out', 'تسجيل الخروج')}
                     </button>
-                    <NotificationCenter currentUser={user} />
+                    <div className="shrink-0">
+                        <NotificationCenter currentUser={user} />
+                    </div>
                 </div>
+
+                {/* Mobile Dropdown Menu */}
+                {mobileMenuOpen && (
+                    <div
+                        className={`sm:hidden absolute left-0 right-0 top-[calc(100%+0.5rem)] z-40 rounded-2xl p-2.5 flex flex-col gap-1.5 ${
+                            styles.isBento
+                                ? 'bg-white border-[2.5px] border-black shadow-[5px_5px_0px_#000]'
+                                : 'bg-[#141210] border border-[#2f2a24] shadow-[0_12px_32px_rgba(0,0,0,0.65)]'
+                        }`}
+                    >
+                        <div className="grid grid-cols-1 gap-1.5">
+                            {dashboardLinks.map(({ to, label, icon: Icon }) => (
+                                <Link
+                                    key={to}
+                                    to={to}
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className={`w-full min-h-10 px-3 py-2 rounded-xl text-xs font-black flex items-center gap-2.5 ${styles.secondaryBtn}`}
+                                >
+                                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                                    <span>{label}</span>
+                                </Link>
+                            ))}
+                        </div>
+                        <div className={`my-1 border-t ${styles.isBento ? 'border-black/15' : 'border-white/10'}`} />
+                        <div className="grid grid-cols-1 gap-1.5">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setMobileMenuOpen(false);
+                                    if (isChatOpen) closeChat();
+                                    else openChat();
+                                }}
+                                className={`w-full min-h-10 px-3 py-2 rounded-xl text-xs font-black flex items-center justify-between gap-2 cursor-pointer ${isChatOpen ? styles.primaryBtn : styles.secondaryBtn}`}
+                            >
+                                <span className="flex items-center gap-2.5">
+                                    <MessageSquare className="size-4 shrink-0" aria-hidden="true" />
+                                    <span>{tx('Messages', 'الرسائل')}</span>
+                                </span>
+                                {chatUnreadCount > 0 && (
+                                    <span className={`rounded-full px-1.5 text-[10px] ${styles.pillDanger}`}>
+                                        {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+                                    </span>
+                                )}
+                            </button>
+                            <Link
+                                to="/profile"
+                                onClick={() => setMobileMenuOpen(false)}
+                                className={`w-full min-h-10 px-3 py-2 rounded-xl text-xs font-black flex items-center gap-2.5 ${styles.secondaryBtn}`}
+                            >
+                                <User className="size-4 shrink-0" aria-hidden="true" />
+                                <span>{tx('Profile', 'الملف الشخصي')}</span>
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setMobileMenuOpen(false);
+                                    onLogout();
+                                    navigate('/login', { replace: true });
+                                }}
+                                className={`w-full min-h-10 px-3 py-2 rounded-xl text-xs font-black flex items-center gap-2.5 cursor-pointer ${styles.dangerBtn}`}
+                            >
+                                <LogOut className="size-4 shrink-0" aria-hidden="true" />
+                                <span>{tx('Log out', 'تسجيل الخروج')}</span>
+                            </button>
+                        </div>
+                    </div>
+                )}
             </header>
             <AdaptiveBentoWorkspace
                 scope="teacher"
