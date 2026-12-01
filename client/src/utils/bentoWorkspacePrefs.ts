@@ -44,14 +44,14 @@ const TIER_TARGET_24: Record<BentoCardSizeTier, number> = {
     sm: 5,
     md: 8,
     lg: 12,
-    xl: 16
+    xl: 14
 };
 
 const TIER_MIN_24: Record<BentoCardSizeTier, number> = {
     sm: 4,
     md: 6,
     lg: 9,
-    xl: 14
+    xl: 13
 };
 
 const TIER_MAX_24: Record<BentoCardSizeTier, number> = {
@@ -463,12 +463,12 @@ export function packBentoMosaicCards(
             tier = explicitTier;
         } else if (prefs.mode === 'smart') {
             if (maxClicks > 0) {
-                if (usageRank === 0) tier = 'xl';
-                else if (usageRank <= 2) tier = 'lg';
-                else if (usageRank <= Math.floor(orderedIds.length * 0.55)) tier = 'md';
+                if (usageRank <= 1) tier = 'lg';
+                else if (usageRank <= 3) tier = 'lg';
+                else if (usageRank <= Math.floor(orderedIds.length * 0.6)) tier = 'md';
                 else tier = 'sm';
             } else {
-                tier = desc.defaultWeight || (idx === 0 ? 'xl' : idx === 1 ? 'lg' : idx >= orderedIds.length - 3 ? 'sm' : 'md');
+                tier = desc.defaultWeight || (idx <= 1 ? 'lg' : idx >= orderedIds.length - 3 ? 'sm' : 'md');
             }
         } else {
             tier = desc.defaultWeight || 'md';

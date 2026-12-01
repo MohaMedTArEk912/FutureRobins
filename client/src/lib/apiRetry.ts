@@ -24,8 +24,10 @@ interface FetchAttemptResult {
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
+const isCallerAbort = (signal?: AbortSignal | null): boolean => Boolean(signal?.aborted);
+
 /**
- * Fetch with timeout
+ * Fetch with timeout and optional caller AbortSignal
  */
 const fetchWithTimeout = (
   url: string,
@@ -33,13 +35,27 @@ const fetchWithTimeout = (
 ): Promise<Response> => {
   const timeout = options.timeout || apiConfig.timeout;
   const controller = new AbortController();
+  const callerSignal = options.signal;
+
+  const onCallerAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+
   const timeoutId = setTimeout(() => controller.abort(), timeout);
 
   return fetch(url, {
     cache: options.cache ?? 'no-store',
     ...options,
     signal: controller.signal,
-  }).finally(() => clearTimeout(timeoutId));
+  }).finally(() => {
+    clearTimeout(timeoutId);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
+  });
 };
 
 /**
@@ -78,6 +94,13 @@ const retryWithBackoff = async (
   const attempts = isHealthy ? maxAttempts : 1;
 
   for (let attempt = 0; attempt < attempts; attempt++) {
+    if (options.signal?.aborted) {
+      return {
+        error: new DOMException('The operation was aborted.', 'AbortError'),
+        url,
+      };
+    }
+
     const result = await attemptFetch(url, options);
 
     if (result.response) {
@@ -85,6 +108,14 @@ const retryWithBackoff = async (
     }
 
     lastError = result.error;
+
+    // Never retry caller-aborted requests
+    if (isCallerAbort(options.signal)) {
+      return {
+        error: lastError || new DOMException('The operation was aborted.', 'AbortError'),
+        url,
+      };
+    }
 
     // Don't sleep after the last attempt
     if (attempt < attempts - 1) {
@@ -123,6 +154,11 @@ export const fetchWithFallback = async (
   if (primaryResult.response) {
     apiHealthStatus.recordPrimarySuccess();
     return primaryResult.response;
+  }
+
+  // Caller aborted: propagate abort immediately without marking API unhealthy or trying fallback
+  if (isCallerAbort(options.signal)) {
+    throw primaryResult.error || new DOMException('The operation was aborted.', 'AbortError');
   }
 
   apiHealthStatus.recordPrimaryFailure();

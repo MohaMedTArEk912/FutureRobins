@@ -322,7 +322,7 @@ const MainLayout: React.FC = () => {
                 <InstallPWA inline />
             </div>
             <NavbarCustomizerModal /> {/* Global Nav Customizer */}
-            {currentUser && !isQuizOrGame && !isStandaloneViewport && !isChromeHidden && (
+            {currentUser && currentUser.role !== 'teacher' && !isQuizOrGame && !isStandaloneViewport && !isChromeHidden && (
                 <RoamingStudyBuddy />
             )}
             {!isQuizOrGame && !isChromeHidden && (

@@ -40,6 +40,7 @@ import BuddyAvatarBadge from './buddy/BuddyAvatarBadge';
 import { AmbientBackground } from './AmbientBackground.tsx';
 import { useTheme } from '../context/ThemeContext.tsx';
 import { useData } from '../context/DataContext.tsx';
+import { useLanguage } from '../context/LanguageContext.tsx';
 import {
     AdaptiveBentoWorkspace,
     type BentoModuleDefinition
@@ -82,7 +83,16 @@ interface NavItem {
     id: AdminTab;
     label: string;
     icon: LucideIcon;
-    badge?: number;
+    badge?: number | string;
+    badgeAlert?: boolean;
+}
+
+type QueueStatus = 'loading' | 'success' | 'error';
+
+interface QueueSlice<T> {
+    status: QueueStatus;
+    data: T | null;
+    error: string | null;
 }
 
 interface NavGroup {
@@ -127,6 +137,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const { isBento, theme, openThemeModal } = useTheme();
+    const { tx, isArabic } = useLanguage();
     const currentThemeLabel = theme === 'bento' ? 'Neo-Brutalist' : 'Noir Studio';
     const { skillTracks, platformStats } = useData();
 
@@ -148,8 +159,19 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         }, { replace: true });
     }, [setSearchParams]);
 
-    const [pendingReviews, setPendingReviews] = useState<AttemptData[]>([]);
-    const [pendingTrackRequests, setPendingTrackRequests] = useState<number>(0);
+    const [reviewsQueue, setReviewsQueue] = useState<QueueSlice<AttemptData[]>>({
+        status: 'loading',
+        data: null,
+        error: null
+    });
+    const [trackRequestsQueue, setTrackRequestsQueue] = useState<QueueSlice<number>>({
+        status: 'loading',
+        data: null,
+        error: null
+    });
+    const reviewsReqIdRef = useRef(0);
+    const trackRequestsReqIdRef = useRef(0);
+
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
@@ -164,37 +186,82 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         const safeUsers = Array.isArray(users) ? users : [];
         const safeQuizzes = Array.isArray(quizzes) ? quizzes : [];
         const totalScore = safeAttempts.reduce((acc, curr) => acc + (curr?.score || 0), 0);
-        const fallbackAvgScore = safeAttempts.length > 0 ? Math.round(totalScore / safeAttempts.length) : 0;
+        const totalAttempts = platformStats?.totalAttempts ?? safeAttempts.length;
+        const hasAttempts = totalAttempts > 0;
+        const fallbackAvgScore = safeAttempts.length > 0 ? Math.round(totalScore / safeAttempts.length) : null;
+        const rawAvgScore = hasAttempts ? (platformStats?.avgScore ?? fallbackAvgScore) : null;
+        const avgScore = typeof rawAvgScore === 'number' && Number.isFinite(rawAvgScore) ? rawAvgScore : null;
         const teacherCount = safeUsers.filter(u => u.role === 'teacher').length;
         const adminCount = safeUsers.filter(u => u.role === 'admin').length;
         const passed = safeAttempts.filter(a => a?.passed).length;
-        const passRate = safeAttempts.length > 0 ? Math.round((passed / safeAttempts.length) * 100) : 0;
+        const passRate = safeAttempts.length > 0 ? Math.round((passed / safeAttempts.length) * 100) : null;
 
         return {
             totalUsers: platformStats?.totalUsers ?? safeUsers.length,
             totalQuizzes: safeQuizzes.length,
-            totalAttempts: platformStats?.totalAttempts ?? safeAttempts.length,
-            avgScore: platformStats?.avgScore ?? fallbackAvgScore,
+            totalAttempts,
+            avgScore,
             teacherCount,
             adminCount,
             passRate
         };
     }, [attempts, users, quizzes, platformStats]);
 
-    const loadPendingData = useCallback(async () => {
+    const formatPercentOrDash = useCallback(
+        (value: number | null) => (value === null ? '—' : `${value}%`),
+        []
+    );
+
+    const loadPendingReviews = useCallback(async () => {
+        const reqId = ++reviewsReqIdRef.current;
+        setReviewsQueue(prev => ({ ...prev, status: 'loading', error: null }));
         try {
-            const [reviews, trackReqRes] = await Promise.all([
-                api.getPendingReviews().catch(() => []),
-                api.getTrackRequests('pending', currentUser.userId).catch(() => ({ requests: [] }))
-            ]);
-            setPendingReviews(Array.isArray(reviews) ? reviews : []);
-            setPendingTrackRequests(Array.isArray(trackReqRes?.requests) ? trackReqRes.requests.length : 0);
+            const reviews = await api.getPendingReviews();
+            if (reqId !== reviewsReqIdRef.current) return;
+            setReviewsQueue({
+                status: 'success',
+                data: Array.isArray(reviews) ? reviews : [],
+                error: null
+            });
         } catch (error) {
-            console.error('Failed to load pending admin data:', error);
-            setPendingReviews([]);
-            setPendingTrackRequests(0);
+            if (reqId !== reviewsReqIdRef.current) return;
+            console.error('Failed to load pending reviews:', error);
+            setReviewsQueue({
+                status: 'error',
+                data: null,
+                error: error instanceof Error ? error.message : 'Failed to load pending reviews'
+            });
+        }
+    }, []);
+
+    const loadPendingTrackRequests = useCallback(async () => {
+        const reqId = ++trackRequestsReqIdRef.current;
+        setTrackRequestsQueue(prev => ({ ...prev, status: 'loading', error: null }));
+        try {
+            const trackReqRes = await api.getTrackRequests('pending', currentUser.userId);
+            if (reqId !== trackRequestsReqIdRef.current) return;
+            setTrackRequestsQueue({
+                status: 'success',
+                data: Array.isArray(trackReqRes?.requests) ? trackReqRes.requests.length : 0,
+                error: null
+            });
+        } catch (error) {
+            if (reqId !== trackRequestsReqIdRef.current) return;
+            console.error('Failed to load pending track requests:', error);
+            setTrackRequestsQueue({
+                status: 'error',
+                data: null,
+                error: error instanceof Error ? error.message : 'Failed to load track requests'
+            });
         }
     }, [currentUser.userId]);
+
+    const loadPendingData = useCallback(async () => {
+        await Promise.allSettled([
+            loadPendingReviews(),
+            loadPendingTrackRequests()
+        ]);
+    }, [loadPendingReviews, loadPendingTrackRequests]);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -230,11 +297,14 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }, []);
 
     const handleRefresh = useCallback(async () => {
-        const currentTab = selectedTab;
-        await Promise.resolve(onRefresh());
-        setSelectedTab(currentTab);
-        void loadPendingData();
-    }, [loadPendingData, onRefresh, selectedTab, setSelectedTab]);
+        await Promise.allSettled([
+            Promise.resolve(onRefresh()),
+            loadPendingData()
+        ]);
+    }, [loadPendingData, onRefresh]);
+
+    const pendingReviewsList = useMemo(() => reviewsQueue.data ?? [], [reviewsQueue.data]);
+    const pendingTrackRequestsCount = trackRequestsQueue.data ?? 0;
 
     const navItems: NavGroup[] = [
         {
@@ -259,10 +329,30 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {
             title: 'Engagement',
             items: [
-                { id: 'track-requests', label: 'Track Requests', icon: Inbox, badge: pendingTrackRequests },
+                {
+                    id: 'track-requests',
+                    label: 'Track Requests',
+                    icon: Inbox,
+                    badge: trackRequestsQueue.status === 'error'
+                        ? '!'
+                        : trackRequestsQueue.status === 'success'
+                            ? pendingTrackRequestsCount
+                            : undefined,
+                    badgeAlert: trackRequestsQueue.status === 'error' || pendingTrackRequestsCount > 0
+                },
                 { id: 'daily', label: 'Daily Challenges', icon: Zap },
                 { id: 'tournaments', label: 'Tournaments', icon: Trophy },
-                { id: 'reviews', label: 'Reviews', icon: Check, badge: pendingReviews.length }
+                {
+                    id: 'reviews',
+                    label: 'Reviews',
+                    icon: Check,
+                    badge: reviewsQueue.status === 'error'
+                        ? '!'
+                        : reviewsQueue.status === 'success'
+                            ? pendingReviewsList.length
+                            : undefined,
+                    badgeAlert: reviewsQueue.status === 'error' || pendingReviewsList.length > 0
+                }
             ]
         }
     ];
@@ -347,7 +437,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 subtitle: 'Search learners, promote teachers/admins, unlock tracks, and inspect account progress.',
                 icon: Users,
                 accent: 'sky',
-                defaultWeight: 'xl',
+                defaultWeight: 'lg',
                 badge: stats.totalUsers,
                 metrics: [
                     { label: 'Users', value: stats.totalUsers },
@@ -355,12 +445,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     { label: 'Admins', value: stats.adminCount }
                 ],
                 inlineAction: {
-                    label: 'Manage Accounts →'
+                    label: tx('Manage Accounts →', 'إدارة الحسابات ←')
                 },
                 renderPreview: ({ openCenterTab }) => (
                     <div className="space-y-3">
-                        <div className="flex flex-col sm:flex-row gap-2">
-                            <div className="relative flex-1">
+                        <div className="flex flex-wrap gap-2">
+                            <div className="relative flex-1 min-w-[180px]">
                                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-60" />
                                 <input
                                     type="text"
@@ -373,7 +463,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <button
                                 type="button"
                                 onClick={openCenterTab}
-                                className={`px-4 py-2 rounded-xl text-xs uppercase tracking-wider cursor-pointer shrink-0 ${previewPrimaryBtn}`}
+                                className={`min-h-10 px-4 py-2 rounded-xl text-xs uppercase tracking-wider cursor-pointer shrink-0 ${previewPrimaryBtn}`}
                             >
                                 Full User Table ⤢
                             </button>
@@ -414,12 +504,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 subtitle: 'Create, import, edit, and organize quizzes, question pools, and AI-refined JSON assessments.',
                 icon: BookOpen,
                 accent: 'yellow',
-                defaultWeight: 'xl',
+                defaultWeight: 'lg',
                 badge: stats.totalQuizzes,
                 metrics: [
                     { label: 'Quizzes', value: stats.totalQuizzes },
                     { label: 'Attempts', value: stats.totalAttempts },
-                    { label: 'Avg', value: `${stats.avgScore}%` }
+                    { label: 'Avg', value: formatPercentOrDash(stats.avgScore) }
                 ],
                 inlineAction: {
                     label: 'AI JSON Studio ↗',
@@ -441,7 +531,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <button
                                 type="button"
                                 onClick={() => navigate('/admin/json-studio')}
-                                className={`px-3.5 py-2 rounded-xl text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer ${previewSecondaryBtn}`}
+                                className={`min-h-10 px-3.5 py-2 rounded-xl text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer ${previewSecondaryBtn}`}
                             >
                                 <Sparkles className="w-3.5 h-3.5" />
                                 <span>AI JSON Studio</span>
@@ -449,7 +539,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <button
                                 type="button"
                                 onClick={openCenterTab}
-                                className={`px-4 py-2 rounded-xl text-xs uppercase tracking-wider cursor-pointer ${previewPrimaryBtn}`}
+                                className={`min-h-10 px-4 py-2 rounded-xl text-xs uppercase tracking-wider cursor-pointer ${previewPrimaryBtn}`}
                             >
                                 Open Quiz Manager ⤢
                             </button>
@@ -494,40 +584,80 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 icon: Inbox,
                 accent: 'peach',
                 defaultWeight: 'lg',
-                badge: pendingTrackRequests,
-                badgeAlert: pendingTrackRequests > 0,
+                badge: trackRequestsQueue.status === 'error'
+                    ? '!'
+                    : trackRequestsQueue.status === 'success'
+                        ? pendingTrackRequestsCount
+                        : undefined,
+                badgeAlert: trackRequestsQueue.status === 'error' || pendingTrackRequestsCount > 0,
                 metrics: [
-                    { label: 'Pending', value: pendingTrackRequests },
+                    {
+                        label: 'Pending',
+                        value: trackRequestsQueue.status === 'error'
+                            ? tx('Error', 'خطأ')
+                            : trackRequestsQueue.status === 'loading' && trackRequestsQueue.data === null
+                                ? '…'
+                                : pendingTrackRequestsCount
+                    },
                     { label: 'Tracks', value: safeTracks.length }
                 ],
-                inlineAction: {
-                    label: pendingTrackRequests > 0 ? `Review ${pendingTrackRequests} Pending` : 'Open Queue'
-                },
+                inlineAction: trackRequestsQueue.status === 'error'
+                    ? {
+                        label: tx('Retry Queue', 'إعادة المحاولة'),
+                        onClick: () => void loadPendingTrackRequests()
+                    }
+                    : {
+                        label: trackRequestsQueue.status === 'loading' && trackRequestsQueue.data === null
+                            ? tx('Checking…', 'جاري التحقق…')
+                            : pendingTrackRequestsCount > 0
+                                ? `Review ${pendingTrackRequestsCount} Pending`
+                                : 'Open Queue'
+                    },
                 renderPreview: ({ openCenterTab }) => (
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className={`flex-1 p-3.5 rounded-xl ${previewBoxClass}`}>
-                            <div className="text-xs font-black uppercase">
-                                {pendingTrackRequests > 0
-                                    ? `${pendingTrackRequests} student track unlock request${pendingTrackRequests > 1 ? 's' : ''} awaiting review`
-                                    : 'All track access requests are currently resolved!'}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+                        {trackRequestsQueue.status === 'error' ? (
+                            <div className={`flex-1 min-w-[min(100%,180px)] p-3 rounded-xl border-rose-500/50 ${previewBoxClass}`}>
+                                <div className="text-xs font-black uppercase flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
+                                    <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                    <span>{tx('Could not load track requests', 'تعذر تحميل طلبات المسارات')}</span>
+                                </div>
+                                <p className="text-[11px] opacity-80 mt-1">
+                                    {trackRequestsQueue.error || tx('The pending queue could not be fetched. Retry before assuming zero pending.', 'تعذر جلب قائمة الانتظار. أعد المحاولة.')}
+                                </p>
                             </div>
-                            <p className="text-[11px] opacity-75 mt-1">
-                                Approving a request unlocks the track road and notifies the student immediately.
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        ) : trackRequestsQueue.status === 'loading' && trackRequestsQueue.data === null ? (
+                            <div className={`flex-1 min-w-[min(100%,180px)] p-3 rounded-xl flex items-center gap-2 text-xs font-bold ${previewBoxClass}`}>
+                                <RefreshCw className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                                <span>{tx('Loading pending track requests…', 'جاري تحميل طلبات المسارات…')}</span>
+                            </div>
+                        ) : (
+                            <div className={`flex-1 min-w-[min(100%,180px)] p-3 rounded-xl ${previewBoxClass}`}>
+                                <div className="text-xs font-black uppercase">
+                                    {pendingTrackRequestsCount > 0
+                                        ? `${pendingTrackRequestsCount} student track unlock request${pendingTrackRequestsCount > 1 ? 's' : ''} awaiting review`
+                                        : 'All track access requests are currently resolved!'}
+                                </div>
+                                <p className="text-[11px] opacity-75 mt-1">
+                                    Approving a request unlocks the track road and notifies the student immediately.
+                                </p>
+                            </div>
+                        )}
+                        <div className="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto ms-auto">
                             <button
                                 type="button"
-                                onClick={() => void loadPendingData()}
-                                className={`p-2.5 rounded-xl cursor-pointer ${previewSecondaryBtn}`}
-                                title="Refresh pending count"
+                                onClick={() => void loadPendingTrackRequests()}
+                                disabled={trackRequestsQueue.status === 'loading'}
+                                className={`min-h-10 px-3 py-2 rounded-xl text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${previewSecondaryBtn}`}
+                                title={tx('Retry track requests', 'تحديث طلبات المسارات')}
+                                aria-label={tx('Retry track requests', 'تحديث طلبات المسارات')}
                             >
-                                <RefreshCw className="w-4 h-4" />
+                                <RefreshCw className={`w-4 h-4 ${trackRequestsQueue.status === 'loading' ? 'animate-spin' : ''}`} aria-hidden="true" />
+                                {trackRequestsQueue.status === 'error' && <span>{tx('Retry', 'إعادة')}</span>}
                             </button>
                             <button
                                 type="button"
                                 onClick={openCenterTab}
-                                className={`px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider cursor-pointer ${previewPrimaryBtn}`}
+                                className={`min-h-10 px-3.5 py-2 rounded-xl text-xs uppercase tracking-wider cursor-pointer text-center max-w-full ${previewPrimaryBtn}`}
                             >
                                 Review Queue ⤢
                             </button>
@@ -559,8 +689,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     label: 'Manage Classes →'
                 },
                 renderPreview: ({ openCenterTab }) => (
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="grid grid-cols-2 gap-2.5 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
+                        <div className="grid grid-cols-2 gap-2 flex-1 min-w-[min(100%,180px)]">
                             <div className={`p-3 rounded-xl ${previewBoxClass}`}>
                                 <div className="text-[10px] font-black uppercase opacity-70">Active Teachers</div>
                                 <div className="text-xl font-black mt-0.5">{stats.teacherCount}</div>
@@ -573,7 +703,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <button
                             type="button"
                             onClick={openCenterTab}
-                            className={`px-4 py-3 rounded-xl text-xs uppercase tracking-wider cursor-pointer shrink-0 ${previewPrimaryBtn}`}
+                            className={`min-h-10 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider cursor-pointer ms-auto max-w-full ${previewPrimaryBtn}`}
                         >
                             Create / Assign Classes ⤢
                         </button>
@@ -643,21 +773,47 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 icon: Check,
                 accent: 'teal',
                 defaultWeight: 'md',
-                badge: pendingReviews.length,
-                badgeAlert: pendingReviews.length > 0,
+                badge: reviewsQueue.status === 'error'
+                    ? '!'
+                    : reviewsQueue.status === 'success'
+                        ? pendingReviewsList.length
+                        : undefined,
+                badgeAlert: reviewsQueue.status === 'error' || pendingReviewsList.length > 0,
                 metrics: [
-                    { label: 'Pending', value: pendingReviews.length },
-                    { label: 'Pass Rate', value: `${stats.passRate}%` }
+                    {
+                        label: 'Pending',
+                        value: reviewsQueue.status === 'error'
+                            ? tx('Error', 'خطأ')
+                            : reviewsQueue.status === 'loading' && reviewsQueue.data === null
+                                ? '…'
+                                : pendingReviewsList.length
+                    },
+                    { label: 'Pass Rate', value: formatPercentOrDash(stats.passRate) }
                 ],
                 renderPreview: ({ openCenterTab }) => (
                     <div className="space-y-2.5">
-                        {pendingReviews.length === 0 ? (
+                        {reviewsQueue.status === 'error' ? (
+                            <div className={`p-3 rounded-xl space-y-1 ${previewBoxClass}`}>
+                                <div className="text-xs font-black uppercase flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
+                                    <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                    <span>{tx('Could not load pending reviews', 'تعذر تحميل المراجعات المعلقة')}</span>
+                                </div>
+                                <p className="text-[11px] opacity-80">
+                                    {reviewsQueue.error || tx('Retry to check if ungraded submissions are waiting.', 'أعد المحاولة للتحقق من وجود إجابات بانتظار التصحيح.')}
+                                </p>
+                            </div>
+                        ) : reviewsQueue.status === 'loading' && reviewsQueue.data === null ? (
+                            <div className={`p-3 rounded-xl flex items-center gap-2 text-xs font-bold ${previewBoxClass}`}>
+                                <RefreshCw className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                                <span>{tx('Loading pending reviews…', 'جاري تحميل المراجعات المعلقة…')}</span>
+                            </div>
+                        ) : pendingReviewsList.length === 0 ? (
                             <div className={`p-3 rounded-xl text-xs font-bold ${previewBoxClass}`}>
                                 Zero ungraded submissions waiting right now. Open Center Tab to inspect past graded work.
                             </div>
                         ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                {pendingReviews.slice(0, 4).map((rev, idx) => (
+                                {pendingReviewsList.slice(0, 4).map((rev, idx) => (
                                     <div key={rev.attemptId || idx} className={`p-2.5 rounded-xl flex items-center justify-between gap-2 ${previewBoxClass}`}>
                                         <div className="min-w-0">
                                             <div className="text-xs font-black truncate">{rev.userName || 'Student'}</div>
@@ -668,11 +824,22 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 ))}
                             </div>
                         )}
-                        <div className="flex justify-end">
+                        <div className="flex flex-wrap justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => void loadPendingReviews()}
+                                disabled={reviewsQueue.status === 'loading'}
+                                className={`min-h-10 px-3 py-2 rounded-xl text-xs uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${previewSecondaryBtn}`}
+                                title={tx('Retry reviews queue', 'تحديث قائمة المراجعات')}
+                                aria-label={tx('Retry reviews queue', 'تحديث قائمة المراجعات')}
+                            >
+                                <RefreshCw className={`w-4 h-4 ${reviewsQueue.status === 'loading' ? 'animate-spin' : ''}`} aria-hidden="true" />
+                                {reviewsQueue.status === 'error' && <span>{tx('Retry', 'إعادة')}</span>}
+                            </button>
                             <button
                                 type="button"
                                 onClick={openCenterTab}
-                                className={`px-4 py-2 rounded-xl text-xs uppercase tracking-wider cursor-pointer ${previewPrimaryBtn}`}
+                                className={`min-h-10 px-4 py-2 rounded-xl text-xs uppercase tracking-wider cursor-pointer ${previewPrimaryBtn}`}
                             >
                                 Open Grading Desk ⤢
                             </button>
@@ -684,7 +851,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         currentUser={currentUser}
                         users={users}
                         quizzes={quizzes}
-                        pendingReviews={pendingReviews}
+                        pendingReviews={pendingReviewsList}
+                        isLoading={reviewsQueue.status === 'loading'}
+                        loadError={reviewsQueue.error}
+                        onRetry={loadPendingReviews}
                         onRefresh={handleRefresh}
                         onNotification={handleNotification}
                     />
@@ -701,7 +871,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 defaultWeight: 'md',
                 metrics: [
                     { label: 'Attempts', value: stats.totalAttempts },
-                    { label: 'Pass Rate', value: `${stats.passRate}%` }
+                    { label: 'Pass Rate', value: formatPercentOrDash(stats.passRate) }
                 ],
                 renderPreview: ({ openCenterTab }) => (
                     <div className="space-y-3">
@@ -837,8 +1007,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 accent: 'lime',
                 defaultWeight: 'sm',
                 metrics: [
-                    { label: 'Avg Score', value: `${stats.avgScore}%` },
-                    { label: 'Pass Rate', value: `${stats.passRate}%` }
+                    { label: 'Avg Score', value: formatPercentOrDash(stats.avgScore) },
+                    { label: 'Pass Rate', value: formatPercentOrDash(stats.passRate) }
                 ],
                 renderPreview: ({ openCenterTab }) => (
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -849,11 +1019,11 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </div>
                             <div className={`p-2.5 rounded-xl text-center ${previewBoxClass}`}>
                                 <div className="text-[9px] font-black uppercase opacity-70">Avg Score</div>
-                                <div className="text-base font-black">{stats.avgScore}%</div>
+                                <div className="text-base font-black">{formatPercentOrDash(stats.avgScore)}</div>
                             </div>
                             <div className={`p-2.5 rounded-xl text-center ${previewBoxClass}`}>
                                 <div className="text-[9px] font-black uppercase opacity-70">Pass Rate</div>
-                                <div className="text-base font-black">{stats.passRate}%</div>
+                                <div className="text-base font-black">{formatPercentOrDash(stats.passRate)}</div>
                             </div>
                         </div>
                         <button
@@ -969,10 +1139,13 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         attempts,
         skillTracks,
         stats,
+        formatPercentOrDash,
         quickUserQuery,
         quickQuizQuery,
-        pendingTrackRequests,
-        pendingReviews,
+        trackRequestsQueue,
+        pendingTrackRequestsCount,
+        reviewsQueue,
+        pendingReviewsList,
         currentUser,
         isBento,
         previewBoxClass,
@@ -981,46 +1154,48 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         previewSecondaryBtn,
         handleRefresh,
         handleNotification,
-        loadPendingData,
-        navigate
+        loadPendingReviews,
+        loadPendingTrackRequests,
+        navigate,
+        tx
     ]);
 
     const mosaicHeroStrip = (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
             {[
-                { label: 'Total Users', value: stats.totalUsers, icon: Users, bentoBg: 'bg-[#93c5fd]', noirAccent: 'text-[#93c5fd]' },
-                { label: 'Quiz Bank', value: stats.totalQuizzes, icon: BookOpen, bentoBg: 'bg-[#bef264]', noirAccent: 'text-[#bef264]' },
-                { label: 'Total Attempts', value: stats.totalAttempts, icon: Activity, bentoBg: 'bg-[#fdba74]', noirAccent: 'text-[#fdba74]' },
-                { label: 'Avg Mastery', value: `${stats.avgScore}%`, icon: Trophy, bentoBg: 'bg-[#fde047]', noirAccent: 'text-[#fde047]' }
+                { label: tx('Total Users', 'إجمالي المستخدمين'), value: stats.totalUsers, icon: Users, bentoBg: 'bg-[#93c5fd]', noirAccent: 'text-[#93c5fd]' },
+                { label: tx('Quiz Bank', 'بنك الاختبارات'), value: stats.totalQuizzes, icon: BookOpen, bentoBg: 'bg-[#bef264]', noirAccent: 'text-[#bef264]' },
+                { label: tx('Attempts', 'المحاولات'), value: stats.totalAttempts, icon: Activity, bentoBg: 'bg-[#fdba74]', noirAccent: 'text-[#fdba74]' },
+                { label: tx('Avg Mastery', 'متوسط الإتقان'), value: formatPercentOrDash(stats.avgScore), icon: Trophy, bentoBg: 'bg-[#fde047]', noirAccent: 'text-[#fde047]' }
             ].map((stat, idx) => {
                 const Icon = stat.icon;
                 return (
                     <div
                         key={idx}
-                        className={`px-4 py-3 rounded-2xl flex items-center justify-between gap-3 ${
+                        className={`px-3 sm:px-4 py-2.5 sm:py-3 rounded-2xl flex items-center justify-between gap-2 sm:gap-3 ${
                             isBento
                                 ? 'bg-white text-black border-[2.5px] border-black shadow-[4px_4px_0px_#000]'
                                 : 'bg-[#141210] text-[#f5f3ec] border-[1.5px] border-[#2b2722] shadow-[0_4px_0_#050504]'
                         }`}
                     >
                         <div className="min-w-0">
-                            <div className={`text-[10px] font-black uppercase tracking-wider truncate ${
-                                isBento ? 'text-slate-700 font-mono' : 'text-[#a8a29e]'
+                            <div className={`text-[10px] font-black uppercase leading-snug sm:tracking-wider break-words ${
+                                isBento ? `text-slate-700 ${isArabic ? '' : 'font-mono'}` : 'text-[#a8a29e]'
                             }`}>
                                 {stat.label}
                             </div>
                             <div className={`text-xl sm:text-2xl font-black leading-tight mt-0.5 ${
-                                isBento ? 'text-black font-mono' : 'text-[#f5f3ec]'
+                                isBento ? `text-black ${isArabic ? '' : 'font-mono'}` : 'text-[#f5f3ec]'
                             }`}>
                                 {stat.value}
                             </div>
                         </div>
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${
                             isBento
                                 ? `${stat.bentoBg} text-black border-2 border-black shadow-[2px_2px_0px_#000]`
                                 : `bg-[#1c1917] ${stat.noirAccent} border border-[#2f2a24]`
                         }`}>
-                            <Icon className="w-5 h-5 stroke-[2.3]" />
+                            <Icon className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.3]" aria-hidden="true" />
                         </div>
                     </div>
                 );
@@ -1403,7 +1578,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                                     <Icon className="w-4 h-4" />
                                                     <span>{item.label}</span>
                                                 </span>
-                                                {item.badge && item.badge > 0 ? (
+                                                {item.badge !== undefined && item.badge !== 0 && item.badge !== '0' ? (
                                                     <span className="px-1.5 py-0.5 rounded-md text-[10px] bg-rose-500 text-white">
                                                         {item.badge}
                                                     </span>

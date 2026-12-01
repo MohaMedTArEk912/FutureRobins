@@ -1830,14 +1830,15 @@ export const api = {
         return response.json();
     },
 
-    async getClan(clanId: string, userId: string, forceRefresh = false): Promise<Clan> {
+    async getClan(clanId: string, userId: string, forceRefresh = false, options?: { signal?: AbortSignal }): Promise<Clan> {
         const cacheKey = `clan_${clanId}`;
         if (!forceRefresh) {
             const cached = getCachedClanData<Clan>(cacheKey);
             if (cached) return cached;
         }
         const response = await fetchWithFallback(`/clans/${clanId}`, {
-            headers: getHeaders(userId)
+            headers: getHeaders(userId),
+            signal: options?.signal
         });
         if (!response.ok) throw new Error('Failed to fetch clan');
         const data = await response.json();

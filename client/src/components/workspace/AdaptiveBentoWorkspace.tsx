@@ -17,18 +17,18 @@ import {
     sanitizeBentoWorkspacePrefs,
     hasCustomBentoPrefs,
     packBentoMosaicCards,
-    cycleBentoSizeTier,
     type BentoRoleScope,
     type BentoCardSizeTier,
     type BentoWorkspacePrefs
 } from '../../utils/bentoWorkspacePrefs';
 import { api } from '../../lib/api';
+import { useOptionalLanguage } from '../../context/LanguageContext';
 import './workspaceMotion.css';
 
 export type BentoAccentTone = 'yellow' | 'lime' | 'sky' | 'peach' | 'violet' | 'rose' | 'teal' | 'slate';
 
 export interface BentoQuickMetric {
-    label: string;
+    label?: string;
     value: string | number;
 }
 
@@ -36,6 +36,7 @@ export interface BentoCardQuickAction {
     label: string;
     onClick?: () => void;
     variant?: 'primary' | 'secondary';
+    disabled?: boolean;
 }
 
 export interface BentoModuleDefinition {
@@ -153,11 +154,6 @@ const TIER_LABELS: Record<BentoCardSizeTier, string> = {
     xl: 'XL'
 };
 
-const MOB_SPAN_2_CLASSES: Record<1 | 2, string> = {
-    1: 'col-span-1',
-    2: 'col-span-2'
-};
-
 const SM_SPAN_12_CLASSES: Record<number, string> = {
     2: 'sm:[grid-column:span_2_/_span_2]',
     3: 'sm:[grid-column:span_3_/_span_3]',
@@ -205,6 +201,17 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
     slimRailHeaderSlot,
     slimRailFooterSlot
 }) => {
+    const lang = useOptionalLanguage();
+    const isArabic = lang?.isArabic ?? false;
+    const tx = useCallback(
+        (enText: string, arEgText: string) => (lang ? lang.tx(enText, arEgText) : enText),
+        [lang]
+    );
+    const bentoMono = isBento && !isArabic ? 'font-mono' : '';
+    const focusRingClass = isBento
+        ? 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black'
+        : 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#bef264]';
+
     const defaultIds = useMemo(() => modules.map(m => m.id), [modules]);
     const prefsOwnerKey = `${scope}:${userId}`;
 
@@ -316,6 +323,8 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
     const [dragOverId, setDragOverId] = useState<string | null>(null);
     const stageRef = useRef<HTMLDivElement>(null);
     const viewTransitionRef = useRef<ViewTransition | null>(null);
+    const prevActiveModuleIdRef = useRef<string | null>(activeModuleId);
+    const transitionHandledFocusRef = useRef(false);
     const pendingCommitRef = useRef<{
         moduleId: string | null;
         resolve: () => void;
@@ -323,7 +332,28 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
 
     useLayoutEffect(() => {
         const pending = pendingCommitRef.current;
-        if (pending?.moduleId === activeModuleId) pending.resolve();
+        if (pending?.moduleId === activeModuleId) {
+            transitionHandledFocusRef.current = true;
+            pending.resolve();
+        } else {
+            const prevId = prevActiveModuleIdRef.current;
+            if (prevId !== activeModuleId && !transitionHandledFocusRef.current) {
+                if (!activeModuleId && prevId) {
+                    const tile = stageRef.current?.querySelector<HTMLElement>(
+                        `[data-bento-motion-tile="${CSS.escape(prevId)}"]`
+                    );
+                    if (tile) {
+                        tile.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+                        tile.querySelector<HTMLElement>('[data-bento-motion-focus]')?.focus({ preventScroll: true });
+                    }
+                } else if (activeModuleId) {
+                    const panel = stageRef.current?.querySelector<HTMLElement>('[data-bento-motion-panel]');
+                    panel?.querySelector<HTMLElement>('[data-bento-motion-focus]')?.focus({ preventScroll: true });
+                }
+            }
+            transitionHandledFocusRef.current = false;
+        }
+        prevActiveModuleIdRef.current = activeModuleId;
     }, [activeModuleId]);
 
     const moduleMap = useMemo(
@@ -492,8 +522,13 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
         }));
     };
 
-    const handleCycleSizeTier = (moduleId: string, currentTier: BentoCardSizeTier) => {
-        handleSetSizeTier(moduleId, cycleBentoSizeTier(currentTier));
+    const getTierAriaLabel = (tier: BentoCardSizeTier) => {
+        switch (tier) {
+            case 'sm': return tx('Small card size', 'حجم بطاقة صغير');
+            case 'md': return tx('Medium card size', 'حجم بطاقة متوسط');
+            case 'lg': return tx('Large card size', 'حجم بطاقة كبير');
+            case 'xl': return tx('Extra large card size', 'حجم بطاقة كبير جداً');
+        }
     };
 
     const handleMoveCard = (moduleId: string, delta: -1 | 1) => {
@@ -563,9 +598,9 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                     onClick={(event) => openCenterStage(mod.id, event.currentTarget)}
                     data-bento-perimeter-card={mod.id}
                     title={mod.title}
-                    className={`group relative text-left transition-all cursor-pointer select-none ${
+                    className={`group relative text-start transition-all cursor-pointer select-none ${focusRingClass} ${
                         compactMobile
-                            ? 'shrink-0 px-2.5 py-2 rounded-xl flex items-center gap-2'
+                            ? 'shrink-0 min-h-11 px-3 py-2 rounded-xl flex items-center gap-2'
                             : 'w-full p-2.5 rounded-2xl flex flex-col gap-1.5'
                     } ${
                         isBento
@@ -599,7 +634,7 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
 
                     <div className="min-w-0">
                         <div className={`text-[10.5px] font-black uppercase tracking-tight leading-tight truncate ${
-                            isBento ? 'text-black font-mono' : 'text-[#f5f3ec]'
+                            isBento ? `text-black ${bentoMono}` : 'text-[#f5f3ec]'
                         }`}>
                             {label}
                         </div>
@@ -607,7 +642,9 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                             <div className={`text-[9.5px] font-bold truncate mt-0.5 ${
                                 isBento ? 'text-slate-600' : 'text-[#a8a29e]'
                             }`}>
-                                {mod.metrics[0].value} {mod.metrics[0].label}
+                                {mod.metrics[0].label
+                                    ? `${mod.metrics[0].value} ${mod.metrics[0].label}`
+                                    : mod.metrics[0].value}
                             </div>
                         )}
                     </div>
@@ -617,7 +654,7 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
 
         return (
             <div ref={stageRef} className="bento-expanded-stage w-full flex-1 min-h-0 flex flex-col gap-3 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-[0.99] motion-safe:duration-200">
-                <nav aria-label="Workspace modules" className={`${scope === 'teacher' ? 'flex overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap' : 'xl:hidden flex overflow-x-auto no-scrollbar'} items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl ${
+                <nav aria-label={tx('Workspace modules', 'وحدات مساحة العمل')} className={`${scope === 'teacher' ? 'flex overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap' : 'xl:hidden flex overflow-x-auto no-scrollbar'} items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl ${
                     isBento
                         ? 'bg-white/95 border-2 border-black shadow-[3px_3px_0px_#000]'
                         : 'bg-[#141210]/95 border border-[#2b2722]'
@@ -625,34 +662,34 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                     <button
                         type="button"
                         onClick={minimizeToMosaic}
-                        className={`shrink-0 px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer ${
+                        className={`shrink-0 min-h-11 px-3.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer ${focusRingClass} ${
                             isBento
                                 ? 'bg-[#fde047] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
                                 : 'bg-[#bef264] text-[#0a0908]'
                         }`}
                     >
-                        <LayoutGrid className="w-3.5 h-3.5" />
-                        <span>{scope === 'teacher' ? 'Dashboard' : 'Home'}</span>
+                        <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{scope === 'teacher' ? tx('Dashboard', 'لوحة التحكم') : tx('Home', 'الرئيسية')}</span>
                     </button>
                     {otherPacked.map(item => renderMiniPerimeterCard(item, true))}
                 </nav>
 
                 <div className="flex-1 min-h-0 flex items-stretch gap-3.5">
                     {scope !== 'teacher' && <aside
-                        aria-label="Left tabs"
+                        aria-label={tx('Primary tabs', 'التبويبات الأساسية')}
                         className="hidden xl:flex w-[128px] 2xl:w-[142px] shrink-0 flex-col gap-2.5 overflow-y-auto no-scrollbar py-0.5"
                     >
                         <button
                             type="button"
                             onClick={minimizeToMosaic}
-                            className={`w-full p-2.5 rounded-2xl text-left flex items-center gap-2 cursor-pointer transition-all ${
+                            className={`w-full min-h-11 p-2.5 rounded-2xl text-start flex items-center gap-2 cursor-pointer transition-all ${focusRingClass} ${
                                 isBento
-                                    ? 'bg-[#fde047] hover:bg-[#facc15] text-black border-2 border-black shadow-[3px_3px_0px_#000] font-mono font-black'
+                                    ? `bg-[#fde047] hover:bg-[#facc15] text-black border-2 border-black shadow-[3px_3px_0px_#000] font-black ${bentoMono}`
                                     : 'bg-[#bef264] hover:bg-[#d2fa8a] text-[#0a0908] font-black shadow-[0_3px_0_#050504]'
                             }`}
                         >
-                            <LayoutGrid className="w-4 h-4 shrink-0" />
-                            <span className="text-[10px] uppercase tracking-wider leading-tight">Dashboard</span>
+                            <LayoutGrid className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span className="text-[10px] uppercase tracking-wider leading-tight">{tx('Dashboard', 'لوحة التحكم')}</span>
                         </button>
                         {leftPerimeter.map(item => renderMiniPerimeterCard(item))}
                     </aside>}
@@ -683,11 +720,11 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                         ? 'bg-white text-black border-2 border-black shadow-[2px_2px_0px_#000]'
                                         : `border ${activeTone.noirIcon}`
                                 }`}>
-                                    <ActiveIcon className="w-4.5 h-4.5 stroke-[2.4]" />
+                                    <ActiveIcon className="w-4.5 h-4.5 stroke-[2.4]" aria-hidden="true" />
                                 </div>
                                 <div className="min-w-0">
                                     <h2 className={`text-base sm:text-lg font-black tracking-tight ${scope === 'teacher' ? 'wrap-break-word' : 'truncate'} ${
-                                        isBento ? 'text-black font-mono' : 'text-[#f5f3ec]'
+                                        isBento ? `text-black ${bentoMono}` : 'text-[#f5f3ec]'
                                     }`}>
                                         {activeModule.title}
                                     </h2>
@@ -710,16 +747,17 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                 <button
                                     type="button"
                                     onClick={minimizeToMosaic}
-                                    title="Close tab"
+                                    title={tx('Close tab', 'إغلاق التبويب')}
+                                    aria-label={tx('Close tab', 'إغلاق التبويب')}
                                     data-bento-motion-focus
-                                    className={`px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-all ${
+                                    className={`min-h-11 sm:min-h-9 px-3.5 py-2 sm:py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-all ${focusRingClass} ${
                                         isBento
                                             ? 'bg-black hover:bg-slate-800 text-[#bef264] border-2 border-black shadow-[2px_2px_0px_#000]'
                                             : 'bg-[#bef264] hover:bg-[#d2fa8a] text-[#0a0908] font-black'
                                     }`}
                                 >
-                                    <Minimize2 className="w-3.5 h-3.5" />
-                                    <span>Close</span>
+                                    <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>{tx('Close', 'إغلاق')}</span>
                                 </button>
                             </div>
                         </div>
@@ -731,7 +769,7 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
 
                     {scope !== 'teacher' && rightPerimeter.length > 0 && (
                         <aside
-                            aria-label="Right tabs"
+                            aria-label={tx('More tabs', 'تبويبات إضافية')}
                             className="hidden xl:flex w-[128px] 2xl:w-[142px] shrink-0 flex-col gap-2.5 overflow-y-auto no-scrollbar py-0.5"
                         >
                             {rightPerimeter.map(item => renderMiniPerimeterCard(item))}
@@ -752,7 +790,7 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
             <div className="w-full flex items-stretch gap-4">
                 {showInternalSlimRail && (
                     <aside
-                        aria-label="Quick navigation"
+                        aria-label={tx('Quick navigation', 'تنقل سريع')}
                         className={`hidden lg:flex w-[72px] shrink-0 rounded-[1.75rem] p-2.5 flex-col items-center justify-between gap-3 ${
                             isBento
                                 ? 'bg-white text-black border-[3px] border-black shadow-[5px_5px_0px_#000]'
@@ -774,7 +812,8 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                         type="button"
                                         onClick={() => openCenterStage(mod.id)}
                                         title={mod.title}
-                                        className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${
+                                        aria-label={tx(`Open ${mod.title}`, `فتح ${mod.title}`)}
+                                        className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${focusRingClass} ${
                                             isPreviewing
                                                 ? isBento
                                                     ? `${tone.iconBg} text-black border-2 border-black shadow-[2px_2px_0px_#000]`
@@ -784,9 +823,9 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                                     : 'bg-[#1c1917] hover:bg-[#26221e] text-[#d6d0c7] hover:text-[#bef264] border border-[#2f2a24]'
                                         }`}
                                     >
-                                        <Icon className="w-4.5 h-4.5 stroke-[2.25]" />
+                                        <Icon className="w-4.5 h-4.5 stroke-[2.25]" aria-hidden="true" />
                                         {mod.badge !== undefined && mod.badge !== 0 && mod.badge !== '0' && (
-                                            <span className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-black flex items-center justify-center ${
+                                            <span className={`absolute -top-1 -end-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-black flex items-center justify-center ${
                                                 mod.badgeAlert
                                                     ? 'bg-[#f43f5e] text-white border border-black'
                                                     : isBento
@@ -817,15 +856,21 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                 }`}>
                     {/* Minimal Clean Control Bar */}
                     <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
-                        <div className={`inline-flex h-8 p-0.5 rounded-xl items-center gap-0.5 ${
-                            isBento
-                                ? 'bg-[#f1f5f9] border-2 border-black shadow-[2px_2px_0px_#000]'
-                                : 'bg-[#191613] border border-[#2f2a24]'
-                        }`}>
+                        <div
+                            role="group"
+                            aria-label={tx('Layout mode', 'وضع الترتيب')}
+                            className={`inline-flex min-h-11 sm:min-h-9 p-0.5 rounded-xl items-center gap-0.5 ${
+                                isBento
+                                    ? 'bg-[#f1f5f9] border-2 border-black shadow-[2px_2px_0px_#000]'
+                                    : 'bg-[#191613] border border-[#2f2a24]'
+                            }`}
+                        >
                             <button
                                 type="button"
                                 onClick={() => handleSetMode('smart')}
-                                className={`h-full px-3 rounded-[10px] text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all ${
+                                aria-pressed={prefs.mode === 'smart'}
+                                title={tx('Automatic smart layout', 'ترتيب تلقائي ذكي')}
+                                className={`min-h-10 sm:min-h-8 px-3 rounded-[10px] text-[11px] font-black uppercase tracking-wider cursor-pointer transition-all ${focusRingClass} ${
                                     prefs.mode === 'smart'
                                         ? isBento
                                             ? 'bg-[#bef264] text-black border border-black'
@@ -835,12 +880,14 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                             : 'text-[#a8a29e] hover:text-[#f5f3ec]'
                                 }`}
                             >
-                                Auto
+                                {tx('Auto', 'تلقائي')}
                             </button>
                             <button
                                 type="button"
                                 onClick={() => handleSetMode('manual')}
-                                className={`h-full px-3 rounded-[10px] text-[10.5px] font-black uppercase tracking-wider cursor-pointer transition-all ${
+                                aria-pressed={prefs.mode === 'manual'}
+                                title={tx('Custom manual layout', 'ترتيب مخصص يدوي')}
+                                className={`min-h-10 sm:min-h-8 px-3 rounded-[10px] text-[11px] font-black uppercase tracking-wider cursor-pointer transition-all ${focusRingClass} ${
                                     prefs.mode === 'manual'
                                         ? isBento
                                             ? 'bg-[#93c5fd] text-black border border-black'
@@ -850,7 +897,7 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                             : 'text-[#a8a29e] hover:text-[#f5f3ec]'
                                 }`}
                             >
-                                Custom
+                                {tx('Custom', 'مخصص')}
                             </button>
                         </div>
 
@@ -859,15 +906,16 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                 <button
                                     type="button"
                                     onClick={handleResetLayout}
-                                    title="Reset layout"
-                                    className={`h-8 px-2.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                                    title={tx('Reset layout', 'إعادة ضبط الترتيب')}
+                                    aria-label={tx('Reset layout', 'إعادة ضبط الترتيب')}
+                                    className={`min-h-11 sm:min-h-9 px-3 rounded-xl text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-all ${focusRingClass} ${
                                         isBento
                                             ? 'bg-white hover:bg-[#fecdd3] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
                                             : 'bg-[#231417] hover:bg-[#32191e] text-[#fda4af] border border-[#fda4af]/35'
                                     }`}
                                 >
-                                    <RotateCcw className="w-3.5 h-3.5" />
-                                    <span>Reset</span>
+                                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>{tx('Reset', 'إعادة ضبط')}</span>
                                 </button>
                             )}
 
@@ -879,7 +927,10 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                     }
                                     setIsArranging(!isArranging);
                                 }}
-                                className={`h-8 px-3.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                                aria-pressed={isArranging}
+                                title={isArranging ? tx('Finish arranging cards', 'إنهاء ترتيب البطاقات') : tx('Arrange dashboard cards', 'ترتيب بطاقات لوحة التحكم')}
+                                aria-label={isArranging ? tx('Done arranging', 'تم الترتيب') : tx('Arrange cards', 'ترتيب البطاقات')}
+                                className={`min-h-11 sm:min-h-9 px-3.5 rounded-xl text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer transition-all ${focusRingClass} ${
                                     isArranging
                                         ? isBento
                                             ? 'bg-[#fde047] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
@@ -889,14 +940,14 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                             : 'bg-[#1c1917] hover:bg-[#26221e] text-[#f5f3ec] border border-[#2f2a24]'
                                 }`}
                             >
-                                <SlidersHorizontal className="w-3.5 h-3.5" />
-                                <span>{isArranging ? 'Done' : 'Arrange'}</span>
+                                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>{isArranging ? tx('Done', 'تم') : tx('Arrange', 'ترتيب')}</span>
                             </button>
                         </div>
                     </div>
 
                     {/* STAGE 1: FLUSH-EDGE 24-COLUMN ASYMMETRIC BENTO MOSAIC */}
-                    <div className="grid grid-cols-2 sm:[grid-template-columns:repeat(12,minmax(0,1fr))] lg:[grid-template-columns:repeat(24,minmax(0,1fr))] gap-3 items-stretch [grid-auto-flow:row_dense]">
+                    <div className={`grid grid-cols-1 sm:[grid-template-columns:repeat(12,minmax(0,1fr))] lg:[grid-template-columns:repeat(24,minmax(0,1fr))] gap-3 ${previewModuleId ? 'items-start' : 'items-stretch'} [grid-auto-flow:row_dense]`}>
                         {packedItems.map((item, idx) => {
                             const mod = moduleMap.get(item.id);
                             if (!mod) return null;
@@ -904,14 +955,13 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                             const tone = BENTO_ACCENT_STYLES[mod.accent];
                             const isSmall = item.tier === 'sm' || item.colSpan24 <= 6;
                             const isMedium = !isSmall && (item.tier === 'md' || item.colSpan24 <= 10);
-                            const isXL = item.tier === 'xl' && item.colSpan24 >= 14;
+                            const isXL = item.tier === 'xl' && item.colSpan24 >= 13;
                             const isLargeOrXL = !isSmall && !isMedium;
                             const isSelectedPreview = previewModuleId === mod.id;
                             const previewId = `${previewIdPrefix}-${mod.id}`;
                             const isBeingDragged = draggedId === mod.id;
                             const isDropTarget = dragOverId === mod.id && draggedId !== mod.id;
 
-                            const mobSpanClass = MOB_SPAN_2_CLASSES[item.colSpan2Mobile] || 'col-span-2';
                             const smSpanClass = SM_SPAN_12_CLASSES[item.colSpan12Tablet] || 'sm:[grid-column:span_6_/_span_6]';
                             const lgSpanClass = LG_SPAN_24_CLASSES[item.colSpan24] || 'lg:[grid-column:span_8_/_span_8]';
 
@@ -949,14 +999,14 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                         if (isArranging) return;
                                         openCenterStage(mod.id);
                                     }}
-                                    className={`${mobSpanClass} ${smSpanClass} ${lgSpanClass} group relative flex min-w-0 flex-col justify-between transition-all select-none ${
+                                    className={`col-span-1 ${smSpanClass} ${lgSpanClass} group relative flex min-w-0 flex-col justify-between transition-all select-none ${
                                         isSmall
-                                            ? 'rounded-2xl p-3 min-h-[100px] sm:min-h-[104px] gap-2'
+                                            ? 'rounded-2xl p-3.5 sm:p-3 min-h-[112px] sm:min-h-[104px] gap-2.5 sm:gap-2'
                                             : isMedium
-                                                ? 'rounded-[1.3rem] sm:rounded-[1.4rem] p-3.5 sm:p-4 min-h-[116px] sm:min-h-[148px] gap-2 sm:gap-2.5'
+                                                ? 'rounded-[1.3rem] sm:rounded-[1.4rem] p-3.5 sm:p-4 min-h-[124px] sm:min-h-[148px] gap-2.5'
                                                 : isXL
-                                                    ? 'rounded-[1.4rem] sm:rounded-[1.75rem] p-4 sm:p-6 min-h-[136px] sm:min-h-[214px] gap-2.5 sm:gap-3.5'
-                                                    : 'rounded-[1.35rem] sm:rounded-[1.6rem] p-3.5 sm:p-5 min-h-[128px] sm:min-h-[182px] gap-2.5 sm:gap-3'
+                                                    ? 'rounded-[1.4rem] sm:rounded-[1.75rem] p-4 sm:p-6 min-h-[144px] sm:min-h-[214px] gap-3 sm:gap-3.5'
+                                                    : 'rounded-[1.35rem] sm:rounded-[1.6rem] p-4 sm:p-5 min-h-[136px] sm:min-h-[182px] gap-3'
                                     } ${isArranging ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${
                                         isBeingDragged ? 'opacity-50 scale-[0.98]' : ''
                                     } ${
@@ -997,27 +1047,27 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                             }`}>
                                                 <Icon className={`${
                                                     isSmall ? 'w-3.5 h-3.5' : isXL ? 'w-6 h-6' : 'w-4.5 h-4.5'
-                                                } stroke-[2.3]`} />
+                                                } stroke-[2.3]`} aria-hidden="true" />
                                             </div>
 
                                             <div className="min-w-0">
                                                 {!isSmall && mod.category && (
                                                     <div className={`text-[9.5px] font-black uppercase tracking-widest truncate ${
-                                                        isBento ? 'text-slate-600 font-mono' : 'text-[#a8a29e]'
+                                                        isBento ? `text-slate-600 ${bentoMono}` : 'text-[#a8a29e]'
                                                     }`}>
                                                         {mod.category}
                                                     </div>
                                                 )}
                                                 <h3 className={`${
                                                     isSmall
-                                                        ? 'text-xs sm:text-[13px]'
+                                                        ? 'text-sm sm:text-[13px]'
                                                         : isXL
                                                             ? 'text-lg sm:text-2xl'
                                                             : isLargeOrXL
                                                                 ? 'text-base sm:text-lg'
                                                                 : 'text-sm sm:text-base'
                                                 } font-black tracking-tight truncate ${
-                                                    isBento ? 'text-black font-mono' : 'text-[#f5f3ec]'
+                                                    isBento ? `text-black ${bentoMono}` : 'text-[#f5f3ec]'
                                                 }`}>
                                                     {isSmall ? (mod.shortTitle || mod.title) : mod.title}
                                                 </h3>
@@ -1050,7 +1100,7 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
 
                                             {mod.metrics && mod.metrics.length > 0 && (
                                                 <div className="flex flex-wrap items-center gap-1.5">
-                                                    {mod.metrics.slice(0, isXL ? 3 : isLargeOrXL ? 2 : 1).map((m, mIdx) => (
+                                                    {mod.metrics.slice(0, isXL || (isLargeOrXL && item.colSpan24 >= 11) ? 3 : isLargeOrXL ? 2 : 1).map((m, mIdx) => (
                                                         <div
                                                             key={mIdx}
                                                             className={`px-2.5 py-0.5 rounded-lg text-[10.5px] font-bold flex items-center gap-1.5 ${
@@ -1060,7 +1110,9 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                                             }`}
                                                         >
                                                             <span className="font-black">{m.value}</span>
-                                                            <span className={isBento ? 'text-slate-600' : 'text-[#a8a29e]'}>{m.label}</span>
+                                                            {m.label ? (
+                                                                <span className={isBento ? 'text-slate-600' : 'text-[#a8a29e]'}>{m.label}</span>
+                                                            ) : null}
                                                         </div>
                                                     ))}
                                                 </div>
@@ -1073,48 +1125,54 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                         {isArranging ? (
                                             <div
                                                 onClick={(e) => e.stopPropagation()}
-                                                className={`pt-1.5 border-t flex items-center justify-between gap-1.5 flex-wrap ${
+                                                className={`pt-2 border-t flex items-center justify-between gap-2 flex-wrap ${
                                                     isBento ? 'border-black/15' : 'border-white/10'
                                                 }`}
                                             >
-                                                <div className="flex items-center gap-1">
+                                                <div className="flex items-center gap-1.5">
                                                     <button
                                                         type="button"
                                                         disabled={idx === 0}
                                                         onClick={() => handleMoveCard(mod.id, -1)}
-                                                        title="Move left"
-                                                        className={`w-6 h-6 rounded-md flex items-center justify-center cursor-pointer disabled:opacity-35 ${
+                                                        title={isArabic ? 'نقل البطاقة للأمام (يمين)' : 'Move left'}
+                                                        aria-label={isArabic ? `نقل ${mod.title} للأمام` : `Move ${mod.title} left`}
+                                                        className={`min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 rounded-lg flex items-center justify-center cursor-pointer disabled:opacity-35 ${focusRingClass} ${
                                                             isBento
                                                                 ? 'bg-white hover:bg-[#fde047] text-black border border-black'
                                                                 : 'bg-[#24201c] hover:bg-[#322c26] text-[#f5f3ec]'
                                                         }`}
                                                     >
-                                                        <ArrowLeft className="w-3 h-3" />
+                                                        <ArrowLeft className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
                                                     </button>
                                                     <button
                                                         type="button"
                                                         disabled={idx === packedItems.length - 1}
                                                         onClick={() => handleMoveCard(mod.id, 1)}
-                                                        title="Move right"
-                                                        className={`w-6 h-6 rounded-md flex items-center justify-center cursor-pointer disabled:opacity-35 ${
+                                                        title={isArabic ? 'نقل البطاقة للخلف (يسار)' : 'Move right'}
+                                                        aria-label={isArabic ? `نقل ${mod.title} للخلف` : `Move ${mod.title} right`}
+                                                        className={`min-h-11 min-w-11 sm:min-h-7 sm:min-w-7 rounded-lg flex items-center justify-center cursor-pointer disabled:opacity-35 ${focusRingClass} ${
                                                             isBento
                                                                 ? 'bg-white hover:bg-[#fde047] text-black border border-black'
                                                                 : 'bg-[#24201c] hover:bg-[#322c26] text-[#f5f3ec]'
                                                         }`}
                                                     >
-                                                        <ArrowRight className="w-3 h-3" />
+                                                        <ArrowRight className="w-3.5 h-3.5 rtl-flip" aria-hidden="true" />
                                                     </button>
                                                 </div>
 
-                                                <div className="flex items-center gap-0.5">
+                                                <div className="flex items-center gap-1" role="group" aria-label={tx('Card size', 'حجم البطاقة')}>
                                                     {(['sm', 'md', 'lg', 'xl'] as BentoCardSizeTier[]).map(tierOpt => {
                                                         const isCurrent = item.tier === tierOpt;
+                                                        const tierTitle = getTierAriaLabel(tierOpt);
                                                         return (
                                                             <button
                                                                 key={tierOpt}
                                                                 type="button"
                                                                 onClick={() => handleSetSizeTier(mod.id, tierOpt)}
-                                                                className={`px-1.5 h-6 rounded-md text-[9.5px] font-black cursor-pointer transition-all ${
+                                                                title={tierTitle}
+                                                                aria-label={`${mod.title}: ${tierTitle}`}
+                                                                aria-pressed={isCurrent}
+                                                                className={`min-h-11 min-w-9 sm:min-h-7 sm:min-w-7 px-2 sm:px-1.5 rounded-lg text-[10px] font-black cursor-pointer transition-all ${focusRingClass} ${
                                                                     isCurrent
                                                                         ? isBento
                                                                             ? 'bg-[#bef264] text-black border-[1.5px] border-black'
@@ -1131,21 +1189,25 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                                                 <div className="min-w-0">
                                                     {isSmall ? (
                                                         mod.metrics?.[0] ? (
-                                                            <span className={`text-[10px] font-bold truncate block ${
+                                                            <span className={`text-[11px] font-bold truncate block ${
                                                                 isBento ? 'text-slate-600' : 'text-[#a8a29e]'
                                                             }`}>
-                                                                {mod.metrics[0].value} {mod.metrics[0].label}
+                                                                {mod.metrics[0].label
+                                                                    ? `${mod.metrics[0].value} ${mod.metrics[0].label}`
+                                                                    : mod.metrics[0].value}
                                                             </span>
                                                         ) : null
                                                     ) : isLargeOrXL && mod.inlineAction ? (
                                                         <button
                                                             type="button"
+                                                            disabled={mod.inlineAction.disabled}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
+                                                                if (mod.inlineAction?.disabled) return;
                                                                 if (mod.inlineAction?.onClick) {
                                                                     recordCardUsage(mod.id, 1);
                                                                     mod.inlineAction.onClick();
@@ -1153,7 +1215,7 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                                                     changeWorkspace(mod.id, 1);
                                                                 }
                                                             }}
-                                                            className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider truncate cursor-pointer transition-all ${
+                                                            className={`min-h-11 px-3.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider truncate inline-flex items-center justify-center cursor-pointer transition-all disabled:opacity-45 disabled:cursor-not-allowed ${focusRingClass} ${
                                                                 isBento
                                                                     ? 'bg-[#bef264] hover:bg-[#a3e635] text-black border-[1.5px] border-black shadow-[1.5px_1.5px_0px_#000]'
                                                                     : 'bg-[#bef264] hover:bg-[#d2fa8a] text-[#0a0908]'
@@ -1164,7 +1226,7 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                                     ) : null}
                                                 </div>
 
-                                                <div className="flex items-center gap-1 shrink-0 ml-auto">
+                                                <div className="flex items-center gap-1.5 shrink-0 ms-auto">
                                                     <button
                                                         id={`${previewId}-toggle`}
                                                         type="button"
@@ -1175,34 +1237,23 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                                         onDoubleClick={(event) => event.stopPropagation()}
                                                         aria-expanded={isSelectedPreview}
                                                         aria-controls={previewId}
-                                                        aria-label={`Quick preview: ${mod.title}`}
-                                                        title="Quick preview"
-                                                        className={`flex size-7 items-center justify-center rounded-lg cursor-pointer ${
+                                                        aria-label={isSelectedPreview
+                                                            ? tx(`Hide preview: ${mod.title}`, `إخفاء المعاينة: ${mod.title}`)
+                                                            : tx(`Quick preview: ${mod.title}`, `معاينة سريعة: ${mod.title}`)}
+                                                        title={isSelectedPreview ? tx('Hide preview', 'إخفاء المعاينة') : tx('Quick preview', 'معاينة سريعة')}
+                                                        className={`min-h-11 min-w-11 px-3 py-2 inline-flex items-center justify-center gap-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider cursor-pointer transition-all ${focusRingClass} ${
                                                             isBento
-                                                                ? 'border-[1.5px] border-black bg-white hover:bg-[#fde047]'
-                                                                : 'border border-[#2f2a24] bg-[#1e1b18] text-[#d6d0c7] hover:text-white'
+                                                                ? isSelectedPreview
+                                                                    ? 'border-[1.5px] border-black bg-[#fde047] text-black shadow-[1.5px_1.5px_0px_#000]'
+                                                                    : 'border-[1.5px] border-black bg-white hover:bg-[#fef08a] text-black'
+                                                                : isSelectedPreview
+                                                                    ? 'border border-[#bef264] bg-[#26221e] text-[#bef264]'
+                                                                    : 'border border-[#2f2a24] bg-[#1e1b18] text-[#d6d0c7] hover:text-white'
                                                         }`}
                                                     >
-                                                        <ChevronDown aria-hidden="true" className={`size-3.5 motion-safe:transition-transform ${isSelectedPreview ? 'rotate-180' : ''}`} />
+                                                        <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 motion-safe:transition-transform ${isSelectedPreview ? 'rotate-180' : ''}`} />
+                                                        <span>{isSelectedPreview ? tx('Hide', 'إخفاء') : tx('Preview', 'معاينة')}</span>
                                                     </button>
-
-                                                    {isArranging && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleCycleSizeTier(mod.id, item.tier);
-                                                        }}
-                                                        title={`Size: ${TIER_LABELS[item.tier]}`}
-                                                        className={`px-1.5 h-7 rounded-lg text-[9.5px] font-black transition-all cursor-pointer ${
-                                                            isBento
-                                                                ? 'bg-[#f8fafc] hover:bg-[#fde047] text-black border-[1.5px] border-black'
-                                                                : 'bg-[#1c1917] hover:bg-[#2a2520] text-[#a8a29e] hover:text-[#fde047] border border-[#2f2a24]'
-                                                        }`}
-                                                    >
-                                                        {TIER_LABELS[item.tier]}
-                                                    </button>
-                                                    )}
 
                                                     <button
                                                         type="button"
@@ -1210,16 +1261,17 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                                             e.stopPropagation();
                                                             openCenterStage(mod.id);
                                                         }}
-                                                        title={`Open ${mod.title}`}
-                                                        aria-label={`Open ${mod.title}`}
+                                                        title={tx(`Open ${mod.title}`, `فتح ${mod.title}`)}
+                                                        aria-label={tx(`Open ${mod.title}`, `فتح ${mod.title}`)}
                                                         data-bento-motion-focus
-                                                        className={`w-7 h-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
+                                                        className={`min-h-11 min-w-11 px-3 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${focusRingClass} ${
                                                             isBento
-                                                                ? 'bg-white group-hover:bg-[#fde047] text-black border-[1.5px] border-black shadow-[1.5px_1.5px_0px_#000]'
-                                                                : 'bg-[#1e1b18] group-hover:bg-[#bef264] text-[#d6d0c7] group-hover:text-[#0a0908] border border-[#2f2a24]'
+                                                                ? 'bg-[#fde047] hover:bg-[#facc15] text-black border-[1.5px] border-black shadow-[1.5px_1.5px_0px_#000]'
+                                                                : 'bg-[#bef264] hover:bg-[#d2fa8a] text-[#0a0908] border border-[#bef264]'
                                                         }`}
                                                     >
-                                                        <Maximize2 className="w-3.5 h-3.5 stroke-[2.5]" />
+                                                        <Maximize2 className="w-3.5 h-3.5 stroke-[2.5] shrink-0" aria-hidden="true" />
+                                                        <span>{tx('Open', 'فتح')}</span>
                                                     </button>
                                                 </div>
                                             </div>
@@ -1234,7 +1286,7 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                         >
                                             <div className="min-h-0 min-w-0 overflow-hidden">
                                                 {(isSelectedPreview || closingPreviewId === mod.id) && (
-                                                    <div className={`mt-3 overflow-x-auto border-t pt-3 px-0.5 pb-0.5 cursor-auto select-text ${isBento ? 'border-black/20' : 'border-white/15'}`}>
+                                                    <div className={`mt-3 min-w-0 border-t pt-3 px-0.5 pb-0.5 cursor-auto select-text ${isBento ? 'border-black/20' : 'border-white/15'}`}>
                                                         <BentoPreviewContent
                                                             renderPreview={mod.renderPreview}
                                                             openCenterTab={() => openCenterStage(mod.id)}

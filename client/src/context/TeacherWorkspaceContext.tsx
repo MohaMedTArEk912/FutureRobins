@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import React, { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAuth } from './AuthContext';
@@ -19,6 +19,8 @@ interface TeacherWorkspaceContextType {
     activeClan: Clan | null;
     setActiveClan: React.Dispatch<React.SetStateAction<Clan | null>>;
     loadingActiveClan: boolean;
+    activeClanError: string | null;
+    isClassReady: boolean;
     loadMyClasses: (preferredId?: string) => Promise<void>;
     loadActiveClan: (clanId: string, forceRefresh?: boolean) => Promise<void>;
 }
@@ -92,6 +94,15 @@ export const TeacherWorkspaceProvider: React.FC<{ children: ReactNode }> = ({ ch
     }, [selectedClassId]);
     const [activeClan, setActiveClan] = useState<Clan | null>(null);
     const [loadingActiveClan, setLoadingActiveClan] = useState(false);
+    const [activeClanError, setActiveClanError] = useState<string | null>(null);
+
+    const selectedClassIdRef = useRef(selectedClassId);
+    useEffect(() => {
+        selectedClassIdRef.current = selectedClassId;
+    }, [selectedClassId]);
+
+    const activeClanRequestIdRef = useRef(0);
+    const activeClanAbortRef = useRef<AbortController | null>(null);
 
     const loadMyClasses = useCallback(async (preferredId?: string) => {
         if (!isTeacher || !userId) {
@@ -122,18 +133,50 @@ export const TeacherWorkspaceProvider: React.FC<{ children: ReactNode }> = ({ ch
     }, [isTeacher, userId, userClanId]);
 
     const loadActiveClan = useCallback(async (clanId: string, forceRefresh = false) => {
+        activeClanAbortRef.current?.abort();
+        activeClanAbortRef.current = null;
+        const reqId = ++activeClanRequestIdRef.current;
+
         if (!isTeacher || !userId || !clanId) {
             setActiveClan(null);
+            setActiveClanError(null);
+            setLoadingActiveClan(false);
             return;
         }
+
+        const controller = new AbortController();
+        activeClanAbortRef.current = controller;
+
+        setActiveClanError(null);
+        setActiveClan(prev => (prev?.clanId === clanId ? prev : null));
         setLoadingActiveClan(true);
         try {
-            const data = await api.getClan(clanId, userId, forceRefresh);
+            const data = await api.getClan(clanId, userId, forceRefresh, { signal: controller.signal });
+            if (
+                controller.signal.aborted ||
+                reqId !== activeClanRequestIdRef.current ||
+                selectedClassIdRef.current !== clanId
+            ) {
+                return;
+            }
             setActiveClan(data);
+            setActiveClanError(null);
         } catch (err) {
-            showNotification('error', err instanceof Error ? err.message : 'Failed to load class details');
+            if (
+                controller.signal.aborted ||
+                reqId !== activeClanRequestIdRef.current ||
+                selectedClassIdRef.current !== clanId
+            ) {
+                return;
+            }
+            const message = err instanceof Error ? err.message : 'Failed to load class details';
+            setActiveClan(null);
+            setActiveClanError(message);
+            showNotification('error', message);
         } finally {
-            setLoadingActiveClan(false);
+            if (reqId === activeClanRequestIdRef.current) {
+                setLoadingActiveClan(false);
+            }
         }
     }, [isTeacher, userId, showNotification]);
 
@@ -141,17 +184,40 @@ export const TeacherWorkspaceProvider: React.FC<{ children: ReactNode }> = ({ ch
         if (isTeacher && userId) {
             loadMyClasses();
         } else {
+            activeClanAbortRef.current?.abort();
+            activeClanAbortRef.current = null;
+            activeClanRequestIdRef.current += 1;
             setMyClasses([]);
             setSelectedClassId('');
             setActiveClan(null);
+            setActiveClanError(null);
+            setLoadingActiveClan(false);
         }
     }, [isTeacher, userId, loadMyClasses]);
 
     useEffect(() => {
         if (isTeacher && selectedClassId) {
-            loadActiveClan(selectedClassId);
+            void loadActiveClan(selectedClassId);
+        } else {
+            activeClanAbortRef.current?.abort();
+            activeClanAbortRef.current = null;
+            activeClanRequestIdRef.current += 1;
+            setActiveClan(null);
+            setActiveClanError(null);
+            setLoadingActiveClan(false);
         }
+        return () => {
+            activeClanAbortRef.current?.abort();
+        };
     }, [isTeacher, selectedClassId, loadActiveClan]);
+
+    const isClassReady = Boolean(
+        selectedClassId &&
+        activeClan &&
+        activeClan.clanId === selectedClassId &&
+        !loadingActiveClan &&
+        !activeClanError
+    );
 
     const navigateToSection = useCallback((section: TeacherSectionId, preferredClassId?: string) => {
         if (preferredClassId) {
@@ -208,6 +274,8 @@ export const TeacherWorkspaceProvider: React.FC<{ children: ReactNode }> = ({ ch
                 activeClan,
                 setActiveClan,
                 loadingActiveClan,
+                activeClanError,
+                isClassReady,
                 loadMyClasses,
                 loadActiveClan
             }}

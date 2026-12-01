@@ -56,6 +56,9 @@ interface ClanChatSectionProps {
     isElder: boolean;
     isBento: boolean;
     onMarkAsRead?: () => void;
+    draft?: string;
+    onDraftChange?: (value: string) => void;
+    disabled?: boolean;
 }
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -70,13 +73,21 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
     isLeader,
     isElder,
     isBento,
-    onMarkAsRead
+    onMarkAsRead,
+    draft,
+    onDraftChange,
+    disabled = false
 }) => {
     const { confirm, confirmState, handleCancel } = useConfirm();
     const { openUserProfile, isOpen: isProfileModalOpen } = useUserProfileModal();
     const { markFriendAsRead, isOpen: isGlobalChatOpen, onlineUserIds } = useChat();
     const { allUsers } = useData();
-    const [inputContent, setInputContent] = useState('');
+    const [localInputContent, setLocalInputContent] = useState('');
+    const inputContent = draft !== undefined ? draft : localInputContent;
+    const setInputContent = (value: string) => {
+        if (onDraftChange) onDraftChange(value);
+        else setLocalInputContent(value);
+    };
     const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
     const [editContent, setEditContent] = useState('');
     const [isFullscreen, setIsFullscreen] = useState(false);
@@ -214,6 +225,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
 
     const handleSend = (e?: React.FormEvent) => {
         if (e) e.preventDefault();
+        if (disabled) return;
         const trimmed = inputContent.trim();
         if (!trimmed) return;
         onSendMessage(trimmed);
@@ -1095,6 +1107,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                             <textarea
                                 ref={textareaRef}
                                 value={inputContent}
+                                disabled={disabled}
                                 onChange={(e) => {
                                     setInputContent(e.target.value);
                                     e.target.style.height = 'auto';
@@ -1104,7 +1117,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                 placeholder={`Message #${clan.tag} discussion...`}
                                 rows={1}
                                 maxLength={500}
-                                className="chat-bare-input w-full px-4 pt-3 pb-1.5 text-xs sm:text-sm font-semibold bg-transparent text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none resize-none max-h-32 block"
+                                className="chat-bare-input w-full px-4 pt-3 pb-1.5 text-xs sm:text-sm font-semibold bg-transparent text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none resize-none max-h-32 block disabled:opacity-50"
                             />
 
                             <div className="px-3 pb-2.5 pt-1 flex items-center justify-between gap-2">
@@ -1135,7 +1148,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                     </span>
                                     <button
                                         type="submit"
-                                        disabled={!inputContent.trim()}
+                                        disabled={disabled || !inputContent.trim()}
                                         className={`px-3.5 py-1.5 rounded-xl flex items-center justify-center gap-1.5 font-black uppercase text-[11px] tracking-wider transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                                             isBento
                                                 ? 'bg-[#bef264] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000] active:translate-y-0.5'

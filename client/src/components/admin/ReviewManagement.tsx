@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, BookOpen, Clock } from 'lucide-react';
+import { Check, BookOpen, Clock, AlertTriangle, RefreshCw } from 'lucide-react';
 import Avatar from '../Avatar.tsx';
 import type { AttemptData, Quiz, UserData, DetailedAnswer } from '../../types/index.ts';
 import { api } from '../../lib/api.ts';
@@ -11,6 +11,9 @@ interface ReviewManagementProps {
     users: UserData[];
     quizzes: Quiz[];
     pendingReviews: AttemptData[];
+    isLoading?: boolean;
+    loadError?: string | null;
+    onRetry?: () => void | Promise<void>;
     onRefresh: () => void | Promise<void>;
     onNotification: (type: 'success' | 'error', message: string) => void;
 }
@@ -20,6 +23,9 @@ const ReviewManagement: React.FC<ReviewManagementProps> = ({
     users,
     quizzes,
     pendingReviews,
+    isLoading = false,
+    loadError = null,
+    onRetry,
     onRefresh,
     onNotification
 }) => {
@@ -96,11 +102,66 @@ const ReviewManagement: React.FC<ReviewManagementProps> = ({
     };
 
     const totalAwardedOpenPoints = Object.values(questionScores).reduce((a, b) => a + b, 0);
-    const showEmptyState = pendingReviews.length === 0 && !reviewingAttempt;
+    const showErrorState = Boolean(loadError) && !reviewingAttempt;
+    const showLoadingState = isLoading && pendingReviews.length === 0 && !reviewingAttempt && !showErrorState;
+    const showEmptyState = !showErrorState && !showLoadingState && pendingReviews.length === 0 && !reviewingAttempt;
 
     return (
-        <div className={`animate-in fade-in duration-300 ${showEmptyState ? 'flex grow flex-col' : 'space-y-4'}`}>
-            {showEmptyState ? (
+        <div className={`animate-in fade-in duration-300 ${showEmptyState || showErrorState || showLoadingState ? 'flex grow flex-col' : 'space-y-4'}`}>
+            {showErrorState ? (
+                <div
+                    className={`flex grow flex-col items-center justify-center p-6 text-center space-y-4 ${
+                        isBento
+                            ? 'bg-white rounded-2xl border-[2.5px] border-black shadow-[5px_5px_0px_#000]'
+                            : 'bg-white/60 dark:bg-[#1c1917]/60 backdrop-blur-xl rounded-[2.5rem] border border-rose-500/35 shadow-sm'
+                    }`}
+                >
+                    <div
+                        className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto ${
+                            isBento
+                                ? 'bg-[#fecdd3] border-2 border-black text-black shadow-[3px_3px_0px_#000]'
+                                : 'bg-rose-500/15 text-rose-400 border border-rose-500/35'
+                        }`}
+                    >
+                        <AlertTriangle className="w-8 h-8" aria-hidden="true" />
+                    </div>
+                    <div className="space-y-1 max-w-md">
+                        <p className={`font-black uppercase tracking-wider text-sm ${isBento ? 'text-black' : 'text-[#f5f3ec]'}`}>
+                            {tx('Could not load pending reviews', 'تعذر تحميل المراجعات المعلقة')}
+                        </p>
+                        <p className={`text-xs font-medium ${isBento ? 'text-slate-700' : 'text-[#a8a29e]'}`}>
+                            {loadError}
+                        </p>
+                    </div>
+                    {onRetry && (
+                        <button
+                            type="button"
+                            onClick={() => void onRetry()}
+                            className={`min-h-11 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer ${
+                                isBento
+                                    ? 'bg-[#bef264] hover:bg-[#a3e635] text-black border-2 border-black shadow-[3px_3px_0px_#000]'
+                                    : 'bg-[#bef264] hover:bg-[#d2fa8a] text-[#0a0908]'
+                            }`}
+                        >
+                            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                            <span>{tx('Retry Reviews', 'إعادة المحاولة')}</span>
+                        </button>
+                    )}
+                </div>
+            ) : showLoadingState ? (
+                <div
+                    className={`flex grow flex-col items-center justify-center p-6 text-center space-y-3 ${
+                        isBento
+                            ? 'bg-white rounded-2xl border-[2.5px] border-black shadow-[5px_5px_0px_#000]'
+                            : 'bg-white/60 dark:bg-[#1c1917]/60 backdrop-blur-xl rounded-[2.5rem] border border-white/20 dark:border-white/5 shadow-sm'
+                    }`}
+                >
+                    <RefreshCw className="w-8 h-8 animate-spin text-teal-500 mx-auto" aria-hidden="true" />
+                    <p className={`font-black uppercase tracking-wider text-xs ${isBento ? 'text-black' : 'text-[#a8a29e]'}`}>
+                        {tx('Loading pending reviews…', 'جاري تحميل المراجعات المعلقة…')}
+                    </p>
+                </div>
+            ) : showEmptyState ? (
                 <div
                     className={`flex grow flex-col items-center justify-center p-6 text-center ${
                         isBento

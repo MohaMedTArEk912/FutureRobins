@@ -39,6 +39,7 @@ const TrackRequestManagement: React.FC<TrackRequestManagementProps> = ({
     const { tx } = useLanguage();
     const [requests, setRequests] = useState<TrackRequest[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
     const [processingId, setProcessingId] = useState<string | null>(null);
@@ -47,12 +48,15 @@ const TrackRequestManagement: React.FC<TrackRequestManagementProps> = ({
 
     const loadRequests = useCallback(async () => {
         setIsLoading(true);
+        setLoadError(null);
         try {
             const res = await api.getTrackRequests(undefined, currentUser.userId);
             setRequests(Array.isArray(res.requests) ? res.requests : []);
         } catch (error) {
             console.error('Error loading track requests:', error);
-            onNotification('error', 'Failed to load track requests');
+            const message = error instanceof Error ? error.message : 'Failed to load track requests';
+            setLoadError(message);
+            onNotification('error', message);
         } finally {
             setIsLoading(false);
         }
@@ -545,7 +549,39 @@ const TrackRequestManagement: React.FC<TrackRequestManagementProps> = ({
                     );
                 })}
 
-                {filteredRequests.length === 0 && !isLoading && (
+                {loadError && !isLoading && (
+                    <div
+                        className={`py-14 px-6 text-center space-y-4 ${
+                            isBento
+                                ? 'bg-white rounded-2xl border-[2.5px] border-black shadow-[5px_5px_0px_#000]'
+                                : 'bg-[#181112] rounded-[2.5rem] border border-rose-500/40'
+                        }`}
+                    >
+                        <AlertCircle className={`w-12 h-12 mx-auto ${isBento ? 'text-rose-600' : 'text-rose-400'}`} aria-hidden="true" />
+                        <div className="space-y-1 max-w-md mx-auto">
+                            <h4 className={`text-base font-black uppercase tracking-tight ${isBento ? 'text-black' : 'text-[#f5f3ec]'}`}>
+                                {tx('Could not load track requests', 'تعذر تحميل طلبات المسارات')}
+                            </h4>
+                            <p className={`text-xs font-medium ${isBento ? 'text-neutral-700' : 'text-[#a8a29e]'}`}>
+                                {loadError}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => void loadRequests()}
+                            className={`min-h-11 px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer ${
+                                isBento
+                                    ? 'bg-[#bef264] hover:bg-[#a3e635] text-black border-2 border-black shadow-[3px_3px_0px_#000]'
+                                    : 'bg-[#bef264] hover:bg-[#d2fa8a] text-[#0a0908]'
+                            }`}
+                        >
+                            <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                            <span>{tx('Retry Requests', 'إعادة المحاولة')}</span>
+                        </button>
+                    </div>
+                )}
+
+                {filteredRequests.length === 0 && !isLoading && !loadError && (
                     <div
                         className={`py-20 text-center ${
                             isBento

@@ -28,7 +28,9 @@ import {
     MessageSquare,
     User,
     Menu,
-    X
+    X,
+    AlertTriangle,
+    Palette
 } from 'lucide-react';
 import type {
     UserData,
@@ -50,7 +52,7 @@ import { TeacherAiToolsSection } from '../social/TeacherAiToolsSection';
 import { ClanChatSection } from '../social/ClassChatSection';
 import PresentationLibraryManager from '../presentation/PresentationLibraryManager';
 import Avatar from '../Avatar';
-import { BUDDY_TOGGLE_EVENT } from '../buddy/BuddyAvatarBadge';
+import { BuddyAvatar } from '../buddy/BuddyAvatar';
 import DemoRoleSwitchButton from '../DemoRoleSwitchButton';
 import NotificationCenter from '../NotificationCenter';
 import TeacherBoardBrowser from './TeacherBoardBrowser';
@@ -81,7 +83,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     const styles = useMemo(() => getTeacherThemeStyles(theme), [theme]);
     const { showNotification } = useNotification();
     const { tx } = useLanguage();
-    const { isOpen: isChatOpen, openChat, closeChat, unreadCount: chatUnreadCount } = useChat();
+    const { isOpen: isChatOpen, openChat, closeChat, openBuddyChat, unreadCount: chatUnreadCount } = useChat();
     const {
         activeSection,
         setActiveSection,
@@ -93,9 +95,24 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         activeClan,
         setActiveClan,
         loadingActiveClan,
+        activeClanError,
+        isClassReady,
         loadMyClasses,
         loadActiveClan
     } = useTeacherWorkspace();
+
+    const syncedClan = useMemo(
+        () => (activeClan && activeClan.clanId === selectedClassId ? activeClan : null),
+        [activeClan, selectedClassId]
+    );
+    const selectedClassSummary = useMemo(
+        () => myClasses.find(c => c.clanId === selectedClassId) ?? null,
+        [myClasses, selectedClassId]
+    );
+    const selectedClassIdRef = useRef(selectedClassId);
+    useEffect(() => {
+        selectedClassIdRef.current = selectedClassId;
+    }, [selectedClassId]);
 
     // Workspace Controls (Invite / Roster / Chat / Search / Quick Preview Inputs)
     const [inviteQuery, setInviteQuery] = useState('');
@@ -105,23 +122,39 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     const [confirmKickUserId, setConfirmKickUserId] = useState<string | null>(null);
     const [classSearch, setClassSearch] = useState('');
     const [chatMessages, setChatMessages] = useState<ClanChatMessage[]>([]);
-    const [quickChatDraft, setQuickChatDraft] = useState('');
-    const [sendingQuickChat, setSendingQuickChat] = useState(false);
+    const [chatDraftsByClass, setChatDraftsByClass] = useState<Record<string, string>>({});
+    const [sendingQuickChatByClass, setSendingQuickChatByClass] = useState<Record<string, boolean>>({});
     const [quickQuizSearch, setQuickQuizSearch] = useState('');
     const [presetUploadTarget, setPresetUploadTarget] = useState<{ trackId: string; moduleId: string } | null>(null);
     const [presentationsVersion, setPresentationsVersion] = useState(0);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const [buddyMenuOpen, setBuddyMenuOpen] = useState(false);
     const mobileMenuRef = useRef<HTMLDivElement>(null);
+    const buddyPopoverRef = useRef<HTMLDivElement>(null);
+
+    const activeChatDraft = selectedClassId ? (chatDraftsByClass[selectedClassId] ?? '') : '';
+    const isSendingActiveQuickChat = Boolean(selectedClassId && sendingQuickChatByClass[selectedClassId]);
+
+    const setChatDraftForClass = useCallback((clanId: string, value: string) => {
+        if (!clanId) return;
+        setChatDraftsByClass(prev => (prev[clanId] === value ? prev : { ...prev, [clanId]: value }));
+    }, []);
 
     useEffect(() => {
-        if (!mobileMenuOpen) return;
+        if (!mobileMenuOpen && !buddyMenuOpen) return;
         const onPointerDown = (e: MouseEvent) => {
-            if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node)) {
+            if (mobileMenuOpen && mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node)) {
                 setMobileMenuOpen(false);
+            }
+            if (buddyMenuOpen && buddyPopoverRef.current && !buddyPopoverRef.current.contains(e.target as Node)) {
+                setBuddyMenuOpen(false);
             }
         };
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setMobileMenuOpen(false);
+            if (e.key === 'Escape') {
+                setMobileMenuOpen(false);
+                setBuddyMenuOpen(false);
+            }
         };
         document.addEventListener('mousedown', onPointerDown);
         document.addEventListener('keydown', onKeyDown);
@@ -129,20 +162,28 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             document.removeEventListener('mousedown', onPointerDown);
             document.removeEventListener('keydown', onKeyDown);
         };
-    }, [mobileMenuOpen]);
+    }, [mobileMenuOpen, buddyMenuOpen]);
 
     useEffect(() => {
-        if (!activeClan) return;
+        setInviteResults([]);
+        setConfirmKickUserId(null);
+    }, [selectedClassId]);
+
+    useEffect(() => {
+        if (!syncedClan) {
+            setChatMessages([]);
+            return;
+        }
         let cancelled = false;
         void Promise.resolve().then(() => {
             if (!cancelled) {
-                setChatMessages(activeClan.chatMessages || []);
+                setChatMessages(syncedClan.chatMessages || []);
             }
         });
         return () => {
             cancelled = true;
         };
-    }, [activeClan]);
+    }, [syncedClan]);
 
     const getInviteUrl = useCallback((code?: string) =>
         code && typeof window !== 'undefined' ? `${window.location.origin}/classes/join/${code}` : '', []);
@@ -162,19 +203,22 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     }, [getInviteUrl, showNotification]);
 
     const handleRegenerateInvite = useCallback(async () => {
-        if (!activeClan) return;
+        if (!isClassReady || !syncedClan) return;
+        const targetClanId = syncedClan.clanId;
         setRegeneratingLink(true);
         try {
-            const res = await api.regenerateInviteCode(activeClan.clanId, user.userId);
-            setActiveClan(prev => (prev ? { ...prev, inviteCode: res.inviteCode } : null));
-            setMyClasses(prev => prev.map(c => (c.clanId === activeClan.clanId ? { ...c, inviteCode: res.inviteCode } : c)));
+            const res = await api.regenerateInviteCode(targetClanId, user.userId);
+            setMyClasses(prev => prev.map(c => (c.clanId === targetClanId ? { ...c, inviteCode: res.inviteCode } : c)));
+            if (selectedClassIdRef.current === targetClanId) {
+                setActiveClan(prev => (prev && prev.clanId === targetClanId ? { ...prev, inviteCode: res.inviteCode } : prev));
+            }
             showNotification('success', 'New invite link generated!');
         } catch (err) {
             showNotification('error', err instanceof Error ? err.message : 'Failed to regenerate invite link');
         } finally {
             setRegeneratingLink(false);
         }
-    }, [activeClan, setActiveClan, setMyClasses, showNotification, user.userId]);
+    }, [isClassReady, syncedClan, setActiveClan, setMyClasses, showNotification, user.userId]);
 
     const openClassSection = useCallback((clanId: string, section: TeacherSectionId = 'sessions') => {
         setSelectedClassId(clanId);
@@ -182,97 +226,130 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     }, [setSelectedClassId, setActiveSection]);
 
     const handleInviteSearch = useCallback(async () => {
-        if (!inviteQuery.trim() || !activeClan) return;
+        if (!inviteQuery.trim() || !isClassReady || !syncedClan) return;
+        const targetClanId = syncedClan.clanId;
+        const memberSet = new Set((syncedClan.members || []).map(m => m.userId));
         try {
             const results = await api.searchUsers(inviteQuery);
-            const memberSet = new Set((activeClan.members || []).map(m => m.userId));
+            if (selectedClassIdRef.current !== targetClanId) return;
             setInviteResults(results.filter((u: UserData) => !memberSet.has(u.userId)));
         } catch {
-            showNotification('error', 'Failed to search students');
+            if (selectedClassIdRef.current === targetClanId) {
+                showNotification('error', 'Failed to search students');
+            }
         }
-    }, [inviteQuery, activeClan, showNotification]);
+    }, [inviteQuery, isClassReady, syncedClan, showNotification]);
 
     const handleSendSiteInvite = useCallback(async (targetUserId: string) => {
-        if (!activeClan) return;
+        if (!isClassReady || !syncedClan) return;
+        const targetClanId = syncedClan.clanId;
         try {
-            await api.inviteToClan(activeClan.clanId, targetUserId, user.userId);
+            await api.inviteToClan(targetClanId, targetUserId, user.userId);
             showNotification('success', 'Class invitation sent!');
-            setInviteResults(prev => prev.filter(u => u.userId !== targetUserId));
+            if (selectedClassIdRef.current === targetClanId) {
+                setInviteResults(prev => prev.filter(u => u.userId !== targetUserId));
+            }
         } catch (err) {
             showNotification('error', err instanceof Error ? err.message : 'Failed to invite student');
         }
-    }, [activeClan, showNotification, user.userId]);
+    }, [isClassReady, syncedClan, showNotification, user.userId]);
 
     const handleJoinRequestDecision = useCallback(async (targetUserId: string, accept: boolean) => {
-        if (!activeClan) return;
+        if (!isClassReady || !syncedClan) return;
+        const targetClanId = syncedClan.clanId;
         try {
-            await api.handleJoinRequest(activeClan.clanId, targetUserId, accept, user.userId);
+            await api.handleJoinRequest(targetClanId, targetUserId, accept, user.userId);
             showNotification('success', accept ? 'Student admitted to class!' : 'Join request declined.');
-            await loadActiveClan(activeClan.clanId, true);
-            await loadMyClasses(activeClan.clanId);
+            if (selectedClassIdRef.current === targetClanId) {
+                await loadActiveClan(targetClanId, true);
+            }
+            await loadMyClasses(selectedClassIdRef.current || targetClanId);
         } catch (err) {
             showNotification('error', err instanceof Error ? err.message : 'Failed to update join request');
         }
-    }, [activeClan, loadActiveClan, loadMyClasses, showNotification, user.userId]);
+    }, [isClassReady, syncedClan, loadActiveClan, loadMyClasses, showNotification, user.userId]);
 
     const handleRoleChange = useCallback(async (targetUserId: string, newRole: 'elder' | 'member') => {
-        if (!activeClan) return;
+        if (!isClassReady || !syncedClan) return;
+        const targetClanId = syncedClan.clanId;
         try {
-            await api.updateMemberRole(activeClan.clanId, targetUserId, newRole, user.userId);
+            await api.updateMemberRole(targetClanId, targetUserId, newRole, user.userId);
             showNotification('success', newRole === 'elder' ? 'Promoted to Class Assistant!' : 'Changed role to Student.');
-            await loadActiveClan(activeClan.clanId, true);
+            if (selectedClassIdRef.current === targetClanId) {
+                await loadActiveClan(targetClanId, true);
+            }
         } catch (err) {
             showNotification('error', err instanceof Error ? err.message : 'Failed to update role');
         }
-    }, [activeClan, loadActiveClan, showNotification, user.userId]);
+    }, [isClassReady, syncedClan, loadActiveClan, showNotification, user.userId]);
 
     const handleRemoveMember = useCallback(async (targetUserId: string) => {
-        if (!activeClan) return;
+        if (!isClassReady || !syncedClan) return;
+        const targetClanId = syncedClan.clanId;
         try {
-            await api.kickMember(activeClan.clanId, targetUserId, user.userId);
+            await api.kickMember(targetClanId, targetUserId, user.userId);
             setConfirmKickUserId(null);
             showNotification('success', 'Student removed from class.');
-            await loadActiveClan(activeClan.clanId, true);
-            await loadMyClasses(activeClan.clanId);
+            if (selectedClassIdRef.current === targetClanId) {
+                await loadActiveClan(targetClanId, true);
+            }
+            await loadMyClasses(selectedClassIdRef.current || targetClanId);
         } catch (err) {
             showNotification('error', err instanceof Error ? err.message : 'Failed to remove student');
         }
-    }, [activeClan, loadActiveClan, loadMyClasses, showNotification, user.userId]);
+    }, [isClassReady, syncedClan, loadActiveClan, loadMyClasses, showNotification, user.userId]);
 
     const handleSendChat = useCallback(async (content: string) => {
-        if (!activeClan) return;
-        await api.sendClanMessage(activeClan.clanId, content, user.userId);
-        const fresh = await api.getClanMessages(activeClan.clanId, user.userId);
-        setChatMessages(fresh);
-    }, [activeClan, user.userId]);
+        if (!isClassReady || !syncedClan) return;
+        const targetClanId = syncedClan.clanId;
+        await api.sendClanMessage(targetClanId, content, user.userId);
+        const fresh = await api.getClanMessages(targetClanId, user.userId);
+        if (selectedClassIdRef.current === targetClanId) {
+            setChatMessages(fresh);
+        }
+    }, [isClassReady, syncedClan, user.userId]);
 
     const handleSendQuickPreviewChat = useCallback(async () => {
-        if (!activeClan || !quickChatDraft.trim() || sendingQuickChat) return;
-        setSendingQuickChat(true);
+        if (!isClassReady || !syncedClan) return;
+        const targetClanId = syncedClan.clanId;
+        const trimmed = (chatDraftsByClass[targetClanId] ?? '').trim();
+        if (!trimmed || sendingQuickChatByClass[targetClanId]) return;
+
+        setSendingQuickChatByClass(prev => ({ ...prev, [targetClanId]: true }));
         try {
-            await handleSendChat(quickChatDraft.trim());
-            setQuickChatDraft('');
+            await api.sendClanMessage(targetClanId, trimmed, user.userId);
+            setChatDraftsByClass(prev => ({ ...prev, [targetClanId]: '' }));
+            const fresh = await api.getClanMessages(targetClanId, user.userId);
+            if (selectedClassIdRef.current === targetClanId) {
+                setChatMessages(fresh);
+            }
             showNotification('success', 'Posted to class chat!');
         } catch (err) {
             showNotification('error', err instanceof Error ? err.message : 'Could not send message');
         } finally {
-            setSendingQuickChat(false);
+            setSendingQuickChatByClass(prev => ({ ...prev, [targetClanId]: false }));
         }
-    }, [activeClan, quickChatDraft, sendingQuickChat, handleSendChat, showNotification]);
+    }, [isClassReady, syncedClan, chatDraftsByClass, sendingQuickChatByClass, user.userId, showNotification]);
 
     const handleEditChat = useCallback(async (messageId: string, content: string) => {
-        if (!activeClan) return;
-        await api.editClanMessage(activeClan.clanId, messageId, content, user.userId);
-        const fresh = await api.getClanMessages(activeClan.clanId, user.userId);
-        setChatMessages(fresh);
-    }, [activeClan, user.userId]);
+        if (!isClassReady || !syncedClan) return;
+        const targetClanId = syncedClan.clanId;
+        await api.editClanMessage(targetClanId, messageId, content, user.userId);
+        const fresh = await api.getClanMessages(targetClanId, user.userId);
+        if (selectedClassIdRef.current === targetClanId) {
+            setChatMessages(fresh);
+        }
+    }, [isClassReady, syncedClan, user.userId]);
 
     const handleDeleteChat = useCallback(async (messageId: string) => {
-        if (!activeClan) return;
-        await api.deleteClanMessage(activeClan.clanId, messageId, user.userId);
-        const fresh = await api.getClanMessages(activeClan.clanId, user.userId);
-        setChatMessages(fresh);
-    }, [activeClan, user.userId]);
+        if (!isClassReady || !syncedClan) return;
+        const targetClanId = syncedClan.clanId;
+        await api.deleteClanMessage(targetClanId, messageId, user.userId);
+        const fresh = await api.getClanMessages(targetClanId, user.userId);
+        if (selectedClassIdRef.current === targetClanId) {
+            setChatMessages(fresh);
+        }
+    }, [isClassReady, syncedClan, user.userId]);
 
     // Derived KPIs & Filtered Lists
     const totals = useMemo(() => {
@@ -289,8 +366,8 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     );
 
     const activeTrack = useMemo(
-        () => (activeClan?.trackId ? trackMap.get(activeClan.trackId) ?? null : null),
-        [activeClan?.trackId, trackMap]
+        () => (syncedClan?.trackId ? trackMap.get(syncedClan.trackId) ?? null : null),
+        [syncedClan?.trackId, trackMap]
     );
 
     const filteredClasses = useMemo(() => {
@@ -307,13 +384,58 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     }, [myClasses, classSearch, trackMap]);
 
     const filteredRoster = useMemo(() => {
-        const members = activeClan?.members || [];
+        const members = syncedClan?.members || [];
         const q = rosterSearch.trim().toLowerCase();
         if (!q) return members;
         return members.filter(m =>
             (m.name || '').toLowerCase().includes(q) || (m.userId || '').toLowerCase().includes(q)
         );
-    }, [activeClan?.members, rosterSearch]);
+    }, [syncedClan?.members, rosterSearch]);
+
+    const renderClassLoadErrorCard = useCallback((compact = false) => {
+        const classLabel = selectedClassSummary
+            ? `[${selectedClassSummary.tag}] ${selectedClassSummary.name}`
+            : tx('the selected class', 'الفصل المحدد');
+        if (compact) {
+            return (
+                <div className={`p-3 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs font-bold ${styles.subtleBox}`}>
+                    <div className="flex items-center gap-2 min-w-0">
+                        <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                            {tx(`Could not load ${classLabel}.`, `تعذر تحميل ${classLabel}.`)} {activeClanError}
+                        </span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => selectedClassId && void loadActiveClan(selectedClassId, true)}
+                        className={`min-h-10 px-3 py-1.5 rounded-xl text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${styles.primaryBtn}`}
+                    >
+                        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{tx('Retry', 'إعادة المحاولة')}</span>
+                    </button>
+                </div>
+            );
+        }
+        return (
+            <div className={`p-6 sm:p-10 rounded-[1.75rem] text-center space-y-4 ${styles.surfaceCard}`}>
+                <AlertTriangle className="w-12 h-12 mx-auto text-rose-500" aria-hidden="true" />
+                <h2 className="text-xl font-black uppercase tracking-tight">
+                    {tx(`Could not load ${classLabel}`, `تعذر تحميل ${classLabel}`)}
+                </h2>
+                <p className={`text-sm max-w-md mx-auto font-medium ${styles.mutedText}`}>
+                    {activeClanError || tx('The class data failed to load. Retry to keep class actions in sync.', 'فشل تحميل بيانات الفصل. أعد المحاولة للحفاظ على تزامن الإجراءات.')}
+                </p>
+                <button
+                    type="button"
+                    onClick={() => selectedClassId && void loadActiveClan(selectedClassId, true)}
+                    className={`min-h-11 px-6 py-3 rounded-2xl text-xs uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer ${styles.primaryBtn}`}
+                >
+                    <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                    <span>{tx('Retry Loading Class', 'إعادة تحميل الفصل')}</span>
+                </button>
+            </div>
+        );
+    }, [selectedClassSummary, selectedClassId, activeClanError, loadActiveClan, styles, tx]);
 
     const renderEmptyNoClassesCard = useCallback((contextMessage: string) => (
         <div className={`p-6 sm:p-10 md:p-12 rounded-[1.75rem] text-center space-y-4 ${styles.surfaceCard}`}>
@@ -450,9 +572,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
     // --- All 9 Teacher Studio Modules Configured for 3-Stage Bento Workspace ---
     const teacherModules: BentoModuleDefinition[] = useMemo(() => {
-        const pendingJoinReqs = activeClan?.activeJoinRequests || [];
-        const enrolledCount = activeClan ? Math.max(0, (activeClan.members?.length || 1) - 1) : totals.totalStudents;
-        const completedSet = new Set((activeClan?.completedSessions || []).map(s => s.moduleId));
+        const pendingJoinReqs = syncedClan?.activeJoinRequests || [];
+        const enrolledCount = syncedClan ? Math.max(0, (syncedClan.members?.length || 1) - 1) : totals.totalStudents;
+        const completedSet = new Set((syncedClan?.completedSessions || []).map(s => s.moduleId));
         const trackModules = activeTrack?.modules || [];
         const filteredLibraryQuizzes = (() => {
             const q = quickQuizSearch.trim().toLowerCase();
@@ -474,25 +596,32 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 subtitle: 'Deliver ordered sessions, unlock student homework quizzes, and track module completion.',
                 icon: Compass,
                 accent: 'lime',
-                defaultWeight: 'xl',
+                defaultWeight: 'lg',
                 badge: trackModules.length > 0 ? `${completedSet.size}/${trackModules.length}` : totals.finishedSessions,
                 metrics: [
-                    { label: 'Finished', value: activeClan ? completedSet.size : totals.finishedSessions },
+                    { label: 'Finished', value: syncedClan ? completedSet.size : totals.finishedSessions },
                     { label: 'Modules', value: trackModules.length || '—' },
-                    { label: 'Class', value: activeClan?.tag || `${myClasses.length}` }
+                    { label: 'Class', value: syncedClan?.tag || selectedClassSummary?.tag || `${myClasses.length}` }
                 ],
                 inlineAction: {
                     label: 'Deliver Session →'
                 },
                 renderPreview: ({ openCenterTab }) => (
                     <div className="space-y-3">
-                        {!activeClan ? (
+                        {myClasses.length === 0 ? (
                             <div className={`p-3 rounded-xl text-xs font-bold ${styles.subtleBox}`}>
                                 No class assigned yet. Ask an Administrator to assign a class, or practice on the Interactive Board!
                             </div>
+                        ) : activeClanError ? (
+                            renderClassLoadErrorCard(true)
+                        ) : loadingActiveClan || !syncedClan ? (
+                            <div className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${styles.subtleBox}`}>
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                                <span>{tx('Loading selected class…', 'جاري تحميل الفصل المحدد…')}</span>
+                            </div>
                         ) : trackModules.length === 0 ? (
                             <div className={`p-3 rounded-xl text-xs font-bold ${styles.subtleBox}`}>
-                                Class [{activeClan.tag}] {activeClan.name} has no curriculum track linked yet.
+                                Class [{syncedClan.tag}] {syncedClan.name} has no curriculum track linked yet.
                             </div>
                         ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -539,17 +668,20 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 renderWorkspace: () => (
                     myClasses.length === 0 ? (
                         renderEmptyNoClassesCard('Once an Administrator assigns you a class, its curriculum sessions, slide decks, and homework status will appear here.')
-                    ) : loadingActiveClan || !activeClan ? (
+                    ) : activeClanError ? (
+                        renderClassLoadErrorCard()
+                    ) : loadingActiveClan || !syncedClan ? (
                         <div className={`py-14 text-center rounded-[2rem] ${styles.surfaceCard}`}>
                             <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-indigo-600 mx-auto" />
                         </div>
                     ) : (
                         <ClassCurriculumSection
-                            clan={activeClan}
+                            key={syncedClan.clanId}
+                            clan={syncedClan}
                             user={user}
                             isTeacherOwner={true}
                             presentationsRefreshKey={presentationsVersion}
-                            onRefreshClan={() => loadActiveClan(activeClan.clanId, true)}
+                            onRefreshClan={() => loadActiveClan(syncedClan.clanId, true)}
                             onRequestUploadSlides={(trackId, moduleId) => {
                                 setPresetUploadTarget({ trackId, moduleId });
                                 setActiveSection('presentations');
@@ -566,24 +698,33 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 subtitle: 'Teach live with motion slide decks, pen annotations, laser pointer, and interactive wireframes.',
                 icon: MonitorPlay,
                 accent: 'yellow',
-                defaultWeight: 'xl',
+                defaultWeight: 'lg',
                 metrics: [
-                    { label: 'Tracks', value: skillTracks.length },
-                    { label: 'Active Class', value: activeClan ? `[${activeClan.tag}]` : 'Practice' }
+                    { label: tx('Tracks', 'المسارات'), value: skillTracks.length },
+                    myClasses.length === 0
+                        ? { value: tx('Practice mode', 'وضع التدريب') }
+                        : {
+                            label: tx('Active Class', 'الفصل النشط'),
+                            value: syncedClan
+                                ? `[${syncedClan.tag}]`
+                                : selectedClassSummary
+                                    ? `[${selectedClassSummary.tag}]`
+                                    : '…'
+                        }
                 ],
                 inlineAction: {
-                    label: 'Launch Board →'
+                    label: tx('Launch Board →', 'فتح السبورة ←')
                 },
                 renderPreview: ({ openCenterTab }) => (
-                    <div className="flex flex-wrap items-stretch justify-between gap-3">
-                        <div className={`flex-1 min-w-[200px] p-3 rounded-xl text-xs font-semibold flex items-center ${styles.subtleBox}`}>
+                    <div className="flex flex-wrap items-stretch justify-between gap-2.5">
+                        <div className={`flex-1 min-w-[180px] p-3 rounded-xl text-xs font-semibold flex items-center ${styles.subtleBox}`}>
                             Teach live with drawing, animations and polls.
                         </div>
-                        <div className="flex items-stretch gap-2">
+                        <div className="flex flex-wrap items-stretch gap-2">
                             <button
                                 type="button"
                                 onClick={() => navigate('/admin/json-studio?type=presentation')}
-                                className={`px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${styles.secondaryBtn}`}
+                                className={`min-h-10 px-3.5 py-2 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${styles.secondaryBtn}`}
                             >
                                 <Sparkles className="w-3.5 h-3.5" />
                                 <span>AI Slide JSON</span>
@@ -592,7 +733,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             <button
                                 type="button"
                                 onClick={openCenterTab}
-                                className={`px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center cursor-pointer whitespace-nowrap ${styles.primaryBtn}`}
+                                className={`min-h-10 px-4 py-2 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center cursor-pointer whitespace-nowrap ${styles.primaryBtn}`}
                             >
                                 Open Board ⤢
                             </button>
@@ -604,7 +745,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                         key={presentationsVersion}
                         user={user}
                         skillTracks={skillTracks}
-                        initialTrackId={activeClan?.trackId}
+                        initialTrackId={syncedClan?.trackId}
                         selectedClassId={selectedClassId}
                         onUploadForModule={(trackId, moduleId) => {
                             setPresetUploadTarget({ trackId, moduleId });
@@ -628,27 +769,40 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     { label: 'Enrolled', value: enrolledCount },
                     { label: 'Requests', value: pendingJoinReqs.length }
                 ],
-                inlineAction: activeClan?.inviteCode
+                inlineAction: syncedClan?.inviteCode
                     ? {
-                        label: `Copy Code (${activeClan.inviteCode})`,
-                        onClick: () => void handleCopyInviteLink(activeClan.inviteCode)
+                        label: `Copy Code (${syncedClan.inviteCode})`,
+                        disabled: !isClassReady,
+                        onClick: () => void handleCopyInviteLink(syncedClan.inviteCode)
                     }
                     : undefined,
                 renderPreview: ({ openCenterTab }) => (
                     <div className="space-y-3">
-                        {activeClan ? (
+                        {myClasses.length === 0 ? (
+                            <div className={`p-3 rounded-xl text-xs font-bold ${styles.subtleBox}`}>
+                                Select an assigned class to manage student invites and join requests.
+                            </div>
+                        ) : activeClanError ? (
+                            renderClassLoadErrorCard(true)
+                        ) : loadingActiveClan || !syncedClan ? (
+                            <div className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${styles.subtleBox}`}>
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                                <span>{tx('Loading class roster…', 'جاري تحميل قائمة الطلاب…')}</span>
+                            </div>
+                        ) : (
                             <>
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 ${styles.subtleBox}`}>
                                         <span>Class Join Code:</span>
-                                        <span className="font-mono font-black">{activeClan.inviteCode || '—'}</span>
+                                        <span className="font-mono font-black">{syncedClan.inviteCode || '—'}</span>
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        {activeClan.inviteCode && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {syncedClan.inviteCode && (
                                             <button
                                                 type="button"
-                                                onClick={() => void handleCopyInviteLink(activeClan.inviteCode)}
-                                                className={`px-3.5 py-2 rounded-xl text-xs uppercase flex items-center gap-1.5 cursor-pointer ${styles.secondaryBtn}`}
+                                                disabled={!isClassReady}
+                                                onClick={() => void handleCopyInviteLink(syncedClan.inviteCode)}
+                                                className={`min-h-10 px-3.5 py-2 rounded-xl text-xs uppercase flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${styles.secondaryBtn}`}
                                             >
                                                 <Copy className="w-3.5 h-3.5" />
                                                 <span>Copy Join Link</span>
@@ -657,7 +811,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                         <button
                                             type="button"
                                             onClick={openCenterTab}
-                                            className={`px-4 py-2 rounded-xl text-xs uppercase cursor-pointer ${styles.primaryBtn}`}
+                                            className={`min-h-10 px-4 py-2 rounded-xl text-xs uppercase cursor-pointer ${styles.primaryBtn}`}
                                         >
                                             Full Roster ⤢
                                         </button>
@@ -676,15 +830,17 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                                     <div className="flex items-center gap-1 shrink-0">
                                                         <button
                                                             type="button"
+                                                            disabled={!isClassReady}
                                                             onClick={() => void handleJoinRequestDecision(req.userId, true)}
-                                                            className={`px-2.5 py-1 rounded-lg text-[10px] cursor-pointer ${styles.successBtn}`}
+                                                            className={`px-2.5 py-1 rounded-lg text-[10px] cursor-pointer disabled:opacity-50 ${styles.successBtn}`}
                                                         >
                                                             Approve
                                                         </button>
                                                         <button
                                                             type="button"
+                                                            disabled={!isClassReady}
                                                             onClick={() => void handleJoinRequestDecision(req.userId, false)}
-                                                            className={`px-2 py-1 rounded-lg text-[10px] cursor-pointer ${styles.dangerBtn}`}
+                                                            className={`px-2 py-1 rounded-lg text-[10px] cursor-pointer disabled:opacity-50 ${styles.dangerBtn}`}
                                                         >
                                                             Decline
                                                         </button>
@@ -695,21 +851,19 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                     </div>
                                 ) : (
                                     <div className={`p-2.5 rounded-xl text-xs font-semibold ${styles.subtleBox}`}>
-                                        {enrolledCount} student{enrolledCount === 1 ? '' : 's'} enrolled in [{activeClan.tag}] {activeClan.name}. Zero pending join requests.
+                                        {enrolledCount} student{enrolledCount === 1 ? '' : 's'} enrolled in [{syncedClan.tag}] {syncedClan.name}. Zero pending join requests.
                                     </div>
                                 )}
                             </>
-                        ) : (
-                            <div className={`p-3 rounded-xl text-xs font-bold ${styles.subtleBox}`}>
-                                Select an assigned class to manage student invites and join requests.
-                            </div>
                         )}
                     </div>
                 ),
                 renderWorkspace: () => (
                     myClasses.length === 0 ? (
                         renderEmptyNoClassesCard('Once an Administrator assigns you a class, you can share student invite links, approve requests, and manage your roster here.')
-                    ) : loadingActiveClan || !activeClan ? (
+                    ) : activeClanError ? (
+                        renderClassLoadErrorCard()
+                    ) : loadingActiveClan || !syncedClan ? (
                         <div className={`py-14 text-center rounded-[2rem] ${styles.surfaceCard}`}>
                             <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-indigo-600 mx-auto" />
                         </div>
@@ -720,32 +874,33 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                     <div className="flex items-center justify-between gap-2">
                                         <h2 className="text-sm font-black uppercase tracking-wider">Shareable Invite Link</h2>
                                         <span className={`px-2.5 py-0.5 rounded-md font-mono text-xs font-black ${styles.pillPrimary}`}>
-                                            {activeClan.inviteCode || 'NONE'}
+                                            {syncedClan.inviteCode || 'NONE'}
                                         </span>
                                     </div>
                                     <p className={`text-xs font-medium ${styles.mutedText}`}>
-                                        Send this link or join code to your students so they join <span className="font-bold">[{activeClan.tag}] {activeClan.name}</span> directly.
+                                        Send this link or join code to your students so they join <span className="font-bold">[{syncedClan.tag}] {syncedClan.name}</span> directly.
                                     </p>
                                     <div className="flex flex-col sm:flex-row gap-2">
                                         <input
                                             readOnly
-                                            value={getInviteUrl(activeClan.inviteCode)}
+                                            value={getInviteUrl(syncedClan.inviteCode)}
                                             className={`flex-1 px-3 py-2.5 rounded-xl text-xs font-mono ${styles.input}`}
                                         />
                                         <div className="flex gap-2 shrink-0">
                                             <button
                                                 type="button"
-                                                onClick={() => void handleCopyInviteLink(activeClan.inviteCode)}
-                                                className={`px-4 py-2.5 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer ${styles.primaryBtn}`}
+                                                disabled={!isClassReady}
+                                                onClick={() => void handleCopyInviteLink(syncedClan.inviteCode)}
+                                                className={`px-4 py-2.5 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${styles.primaryBtn}`}
                                             >
                                                 <Copy className="w-3.5 h-3.5" />
                                                 <span>Copy Link</span>
                                             </button>
                                             <button
                                                 type="button"
-                                                disabled={regeneratingLink}
+                                                disabled={regeneratingLink || !isClassReady}
                                                 onClick={() => void handleRegenerateInvite()}
-                                                className={`px-3 py-2.5 rounded-xl cursor-pointer ${styles.secondaryBtn}`}
+                                                className={`px-3 py-2.5 rounded-xl cursor-pointer disabled:opacity-50 ${styles.secondaryBtn}`}
                                                 title="Generate a fresh invite code"
                                             >
                                                 <RefreshCw className={`w-4 h-4 ${regeneratingLink ? 'animate-spin' : ''}`} />
@@ -759,15 +914,17 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                     <div className="flex gap-2">
                                         <input
                                             value={inviteQuery}
+                                            disabled={!isClassReady}
                                             onChange={e => setInviteQuery(e.target.value)}
                                             onKeyDown={e => e.key === 'Enter' && void handleInviteSearch()}
                                             placeholder="Search student by name or email..."
-                                            className={`flex-1 px-4 py-2.5 rounded-xl text-xs font-bold ${styles.input}`}
+                                            className={`flex-1 px-4 py-2.5 rounded-xl text-xs font-bold disabled:opacity-50 ${styles.input}`}
                                         />
                                         <button
                                             type="button"
+                                            disabled={!isClassReady}
                                             onClick={() => void handleInviteSearch()}
-                                            className={`px-4 py-2.5 rounded-xl text-xs uppercase cursor-pointer shrink-0 ${styles.primaryBtn}`}
+                                            className={`px-4 py-2.5 rounded-xl text-xs uppercase cursor-pointer shrink-0 disabled:opacity-50 ${styles.primaryBtn}`}
                                         >
                                             Search
                                         </button>
@@ -782,8 +939,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                                     </div>
                                                     <button
                                                         type="button"
+                                                        disabled={!isClassReady}
                                                         onClick={() => void handleSendSiteInvite(stu.userId)}
-                                                        className={`px-3.5 py-1.5 rounded-lg text-xs cursor-pointer shrink-0 ${styles.successBtn}`}
+                                                        className={`px-3.5 py-1.5 rounded-lg text-xs cursor-pointer shrink-0 disabled:opacity-50 ${styles.successBtn}`}
                                                     >
                                                         Send Invite
                                                     </button>
@@ -794,13 +952,13 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                 </div>
                             </div>
 
-                            {(activeClan.activeJoinRequests?.length || 0) > 0 && (
+                            {(syncedClan.activeJoinRequests?.length || 0) > 0 && (
                                 <div className={`p-6 rounded-[2rem] space-y-3 ${styles.surfaceCard}`}>
                                     <h2 className="text-sm font-black uppercase tracking-wider">
-                                        Pending Join Requests ({activeClan.activeJoinRequests?.length})
+                                        Pending Join Requests ({syncedClan.activeJoinRequests?.length})
                                     </h2>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        {activeClan.activeJoinRequests?.map(req => (
+                                        {syncedClan.activeJoinRequests?.map(req => (
                                             <div key={req.userId} className={`p-3.5 rounded-2xl flex items-center justify-between gap-3 ${styles.subtleBox}`}>
                                                 <div className="min-w-0">
                                                     <div className="font-black text-sm truncate">{req.userId}</div>
@@ -811,16 +969,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                                 <div className="flex items-center gap-1.5 shrink-0">
                                                     <button
                                                         type="button"
+                                                        disabled={!isClassReady}
                                                         onClick={() => void handleJoinRequestDecision(req.userId, true)}
-                                                        className={`px-3 py-1.5 rounded-xl text-xs flex items-center gap-1 cursor-pointer ${styles.successBtn}`}
+                                                        className={`px-3 py-1.5 rounded-xl text-xs flex items-center gap-1 cursor-pointer disabled:opacity-50 ${styles.successBtn}`}
                                                     >
                                                         <CheckCircle2 className="w-3.5 h-3.5" />
                                                         <span>Approve</span>
                                                     </button>
                                                     <button
                                                         type="button"
+                                                        disabled={!isClassReady}
                                                         onClick={() => void handleJoinRequestDecision(req.userId, false)}
-                                                        className={`px-3 py-1.5 rounded-xl text-xs flex items-center gap-1 cursor-pointer ${styles.dangerBtn}`}
+                                                        className={`px-3 py-1.5 rounded-xl text-xs flex items-center gap-1 cursor-pointer disabled:opacity-50 ${styles.dangerBtn}`}
                                                     >
                                                         <XCircle className="w-3.5 h-3.5" />
                                                         <span>Decline</span>
@@ -835,7 +995,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             <div className={`p-6 rounded-[2rem] space-y-4 ${styles.surfaceCard}`}>
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                     <h2 className="text-sm font-black uppercase tracking-wider">
-                                        Class Roster ({activeClan.members.length})
+                                        Class Roster ({syncedClan.members.length})
                                     </h2>
                                     <div className="relative w-full sm:w-64">
                                         <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 ${styles.mutedText}`} />
@@ -850,7 +1010,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                                     {filteredRoster.map(m => {
-                                        const isLeaderRow = m.role === 'leader' || m.userId === activeClan.leaderId;
+                                        const isLeaderRow = m.role === 'leader' || m.userId === syncedClan.leaderId;
                                         const isConfirmingKick = confirmKickUserId === m.userId;
 
                                         return (
@@ -884,8 +1044,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                                     <div className={`pt-2.5 border-t flex items-center justify-between gap-2 ${styles.divider}`}>
                                                         <button
                                                             type="button"
+                                                            disabled={!isClassReady}
                                                             onClick={() => void handleRoleChange(m.userId, m.role === 'elder' ? 'member' : 'elder')}
-                                                            className={`px-2.5 py-1.5 rounded-xl text-[11px] flex items-center gap-1 cursor-pointer ${styles.secondaryBtn}`}
+                                                            className={`px-2.5 py-1.5 rounded-xl text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-50 ${styles.secondaryBtn}`}
                                                         >
                                                             {m.role === 'elder' ? (
                                                                 <>
@@ -904,8 +1065,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                                             <div className="flex items-center gap-1">
                                                                 <button
                                                                     type="button"
+                                                                    disabled={!isClassReady}
                                                                     onClick={() => void handleRemoveMember(m.userId)}
-                                                                    className={`px-2.5 py-1.5 rounded-xl text-[11px] cursor-pointer ${styles.dangerBtn}`}
+                                                                    className={`px-2.5 py-1.5 rounded-xl text-[11px] cursor-pointer disabled:opacity-50 ${styles.dangerBtn}`}
                                                                 >
                                                                     Confirm
                                                                 </button>
@@ -920,8 +1082,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                                         ) : (
                                                             <button
                                                                 type="button"
+                                                                disabled={!isClassReady}
                                                                 onClick={() => setConfirmKickUserId(m.userId)}
-                                                                className={`p-1.5 rounded-xl cursor-pointer ${styles.dangerBtn}`}
+                                                                className={`p-1.5 rounded-xl cursor-pointer disabled:opacity-50 ${styles.dangerBtn}`}
                                                                 title="Remove from class"
                                                                 aria-label={`Remove ${m.name || m.userId}`}
                                                             >
@@ -1044,14 +1207,14 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 defaultWeight: 'md',
                 metrics: [
                     { label: 'Students', value: enrolledCount },
-                    { label: 'Sessions Done', value: activeClan ? completedSet.size : totals.finishedSessions }
+                    { label: 'Sessions Done', value: syncedClan ? completedSet.size : totals.finishedSessions }
                 ],
                 renderPreview: ({ openCenterTab }) => (
                     <div className="flex flex-wrap items-stretch justify-between gap-3">
                         <div className="grid grid-cols-3 gap-2 flex-1 min-w-[220px]">
                             <div className={`p-2.5 rounded-xl text-center ${styles.subtleBox}`}>
                                 <div className={`text-[9px] font-black uppercase ${styles.mutedText}`}>Cohort</div>
-                                <div className="text-sm font-black truncate">{activeClan?.tag || '—'}</div>
+                                <div className="text-sm font-black truncate">{syncedClan?.tag || selectedClassSummary?.tag || '—'}</div>
                             </div>
                             <div className={`p-2.5 rounded-xl text-center ${styles.subtleBox}`}>
                                 <div className={`text-[9px] font-black uppercase ${styles.mutedText}`}>Learners</div>
@@ -1059,7 +1222,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                             </div>
                             <div className={`p-2.5 rounded-xl text-center ${styles.subtleBox}`}>
                                 <div className={`text-[9px] font-black uppercase ${styles.mutedText}`}>Finished</div>
-                                <div className="text-sm font-black">{activeClan ? completedSet.size : totals.finishedSessions}</div>
+                                <div className="text-sm font-black">{syncedClan ? completedSet.size : totals.finishedSessions}</div>
                             </div>
                         </div>
                         <button
@@ -1074,13 +1237,16 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 renderWorkspace: () => (
                     myClasses.length === 0 ? (
                         renderEmptyNoClassesCard('Once an Administrator assigns you a class, cohort analytics, weak topics, and individual student logs will appear here.')
-                    ) : loadingActiveClan || !activeClan ? (
+                    ) : activeClanError ? (
+                        renderClassLoadErrorCard()
+                    ) : loadingActiveClan || !syncedClan ? (
                         <div className={`py-14 text-center rounded-[2rem] ${styles.surfaceCard}`}>
                             <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-indigo-600 mx-auto" />
                         </div>
                     ) : (
                         <ClassAnalyticsLogsSection
-                            clan={activeClan}
+                            key={syncedClan.clanId}
+                            clan={syncedClan}
                             user={user}
                             onOpenAiCoach={() => setActiveSection('ai_studio')}
                         />
@@ -1125,15 +1291,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 renderWorkspace: () => (
                     myClasses.length === 0 ? (
                         renderEmptyNoClassesCard('Once an Administrator assigns you a class, you can generate quiz questions from slides JSON and run AI lesson coaching here.')
-                    ) : loadingActiveClan || !activeClan ? (
+                    ) : activeClanError ? (
+                        renderClassLoadErrorCard()
+                    ) : loadingActiveClan || !syncedClan ? (
                         <div className={`py-14 text-center rounded-[2rem] ${styles.surfaceCard}`}>
                             <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-indigo-600 mx-auto" />
                         </div>
                     ) : (
                         <TeacherAiToolsSection
-                            clan={activeClan}
+                            key={syncedClan.clanId}
+                            clan={syncedClan}
                             user={user}
-                            onQuizPublished={() => loadActiveClan(activeClan.clanId, true)}
+                            onQuizPublished={() => loadActiveClan(syncedClan.clanId, true)}
                         />
                     )
                 )
@@ -1151,12 +1320,23 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                 metrics: [{ label: 'Messages', value: chatMessages.length }],
                 renderPreview: ({ openCenterTab }) => (
                     <div className="space-y-3">
-                        {activeClan ? (
+                        {myClasses.length === 0 ? (
+                            <div className={`p-3 rounded-xl text-xs font-bold ${styles.subtleBox}`}>
+                                Assign or select a class first to post class messages.
+                            </div>
+                        ) : activeClanError ? (
+                            renderClassLoadErrorCard(true)
+                        ) : loadingActiveClan || !syncedClan ? (
+                            <div className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${styles.subtleBox}`}>
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                                <span>{tx('Loading class chat…', 'جاري تحميل محادثة الفصل…')}</span>
+                            </div>
+                        ) : (
                             <>
                                 <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
                                     {chatMessages.length === 0 ? (
                                         <div className={`p-2.5 rounded-xl text-xs font-semibold ${styles.subtleBox}`}>
-                                            No messages in [{activeClan.tag}] yet. Send a quick update below!
+                                            No messages in [{syncedClan.tag}] yet. Send a quick update below!
                                         </div>
                                     ) : (
                                         chatMessages.slice(-2).map(msg => (
@@ -1170,17 +1350,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                 <div className="flex flex-wrap items-center gap-2">
                                     <input
                                         type="text"
-                                        value={quickChatDraft}
-                                        onChange={e => setQuickChatDraft(e.target.value)}
+                                        disabled={!isClassReady || isSendingActiveQuickChat}
+                                        value={activeChatDraft}
+                                        onChange={e => setChatDraftForClass(syncedClan.clanId, e.target.value)}
                                         onKeyDown={e => e.key === 'Enter' && void handleSendQuickPreviewChat()}
-                                        placeholder={`Quick message to [${activeClan.tag}]...`}
-                                        className={`flex-1 min-w-[8rem] px-3 py-2 rounded-xl text-xs font-bold ${styles.input}`}
+                                        placeholder={`Quick message to [${syncedClan.tag}]...`}
+                                        className={`flex-1 min-w-[8rem] px-3 py-2 rounded-xl text-xs font-bold disabled:opacity-50 ${styles.input}`}
                                     />
                                     <button
                                         type="button"
-                                        disabled={sendingQuickChat || !quickChatDraft.trim()}
+                                        disabled={!isClassReady || isSendingActiveQuickChat || !activeChatDraft.trim()}
                                         onClick={() => void handleSendQuickPreviewChat()}
-                                        className={`px-3.5 py-2 rounded-xl text-xs uppercase flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50 ${styles.primaryBtn}`}
+                                        className={`min-h-10 px-3.5 py-2 rounded-xl text-xs uppercase flex items-center gap-1 cursor-pointer whitespace-nowrap disabled:opacity-50 ${styles.primaryBtn}`}
                                     >
                                         <Send className="w-3.5 h-3.5" />
                                         <span>Send</span>
@@ -1188,31 +1369,33 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                                     <button
                                         type="button"
                                         onClick={openCenterTab}
-                                        className={`px-3 py-2 rounded-xl text-xs uppercase cursor-pointer whitespace-nowrap ${styles.secondaryBtn}`}
+                                        className={`min-h-10 px-3 py-2 rounded-xl text-xs uppercase cursor-pointer whitespace-nowrap ${styles.secondaryBtn}`}
                                     >
                                         Full Chat ⤢
                                     </button>
                                 </div>
                             </>
-                        ) : (
-                            <div className={`p-3 rounded-xl text-xs font-bold ${styles.subtleBox}`}>
-                                Assign or select a class first to post class messages.
-                            </div>
                         )}
                     </div>
                 ),
                 renderWorkspace: () => (
                     myClasses.length === 0 ? (
                         renderEmptyNoClassesCard('Once an Administrator assigns you a class, you can chat with students and share class resources here.')
-                    ) : loadingActiveClan || !activeClan ? (
+                    ) : activeClanError ? (
+                        renderClassLoadErrorCard()
+                    ) : loadingActiveClan || !syncedClan ? (
                         <div className={`py-14 text-center rounded-[2rem] ${styles.surfaceCard}`}>
                             <div className="animate-spin rounded-full h-9 w-9 border-b-2 border-indigo-600 mx-auto" />
                         </div>
                     ) : (
                         <ClanChatSection
-                            clan={activeClan}
+                            key={syncedClan.clanId}
+                            clan={syncedClan}
                             currentUser={user}
                             messages={chatMessages}
+                            draft={activeChatDraft}
+                            onDraftChange={(val) => setChatDraftForClass(syncedClan.clanId, val)}
+                            disabled={!isClassReady}
                             onSendMessage={handleSendChat}
                             onEditMessage={handleEditChat}
                             onDeleteMessage={handleDeleteChat}
@@ -1333,15 +1516,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                     <TeacherTrackQuizBrowser
                         skillTracks={skillTracks}
                         quizzes={quizzes}
-                        initialTrackId={activeClan?.trackId}
+                        initialTrackId={syncedClan?.trackId}
                         onSelectQuiz={onSelectQuiz}
                     />
                 )
             }
         ];
     }, [
-        activeClan,
+        syncedClan,
+        selectedClassSummary,
         activeTrack,
+        activeClanError,
+        isClassReady,
         totals,
         myClasses,
         selectedClassId,
@@ -1362,8 +1548,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         classSearch,
         filteredClasses,
         chatMessages,
-        quickChatDraft,
-        sendingQuickChat,
+        activeChatDraft,
+        isSendingActiveQuickChat,
+        setChatDraftForClass,
         presetUploadTarget,
         setActiveSection,
         setSelectedClassId,
@@ -1383,19 +1570,22 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
         handleDeleteChat,
         getInviteUrl,
         renderEmptyNoClassesCard,
+        renderClassLoadErrorCard,
         renderClassCard,
-        onSelectQuiz
+        onSelectQuiz,
+        tx
     ]);
 
     // Compact Command Center Top Banner (above Stage 1/2 Mosaic)
+    const hasAssignedTracks = totals.totalClasses > 0 && totals.tracksConfigured > 0;
     const mosaicHeaderBanner = (
         <section className={`rounded-[1.75rem] p-4 sm:p-6 ${styles.heroBanner}`}>
             <div className="flex items-center gap-3 sm:gap-4">
                 <button
                     type="button"
-                    onClick={() => window.dispatchEvent(new Event(BUDDY_TOGGLE_EVENT))}
+                    onClick={() => setBuddyMenuOpen(prev => !prev)}
                     title={tx('Buddy', 'رفيقك')}
-                    aria-label={tx('Buddy', 'رفيقك')}
+                    aria-label={tx('Open Buddy menu', 'فتح قائمة رفيقك')}
                     className="shrink-0 rounded-full cursor-pointer transition-transform hover:scale-105 active:scale-95"
                 >
                     <Avatar config={user.avatar} size="md" className="sm:size-16!" />
@@ -1409,20 +1599,24 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 mt-4">
                 <div className={`px-3.5 py-2.5 rounded-2xl ${styles.kpiTile('neutral')}`}>
-                    <div className={`text-[10px] font-black uppercase ${styles.mutedText}`}>My Classes</div>
+                    <div className={`text-[10px] font-black uppercase ${styles.mutedText}`}>{tx('My Classes', 'فصولي')}</div>
                     <div className="text-xl font-black">{totals.totalClasses}</div>
                 </div>
                 <div className={`px-3.5 py-2.5 rounded-2xl ${styles.kpiTile('indigo')}`}>
-                    <div className={`text-[10px] font-black uppercase ${styles.mutedText}`}>Students Enrolled</div>
+                    <div className={`text-[10px] font-black uppercase ${styles.mutedText}`}>{tx('Students Enrolled', 'الطلاب المسجلون')}</div>
                     <div className="text-xl font-black">{totals.totalStudents}</div>
                 </div>
                 <div className={`px-3.5 py-2.5 rounded-2xl ${styles.kpiTile('emerald')}`}>
-                    <div className={`text-[10px] font-black uppercase ${styles.mutedText}`}>Sessions Finished</div>
+                    <div className={`text-[10px] font-black uppercase ${styles.mutedText}`}>{tx('Sessions Finished', 'الحصص المكتملة')}</div>
                     <div className="text-xl font-black">{totals.finishedSessions}</div>
                 </div>
                 <div className={`px-3.5 py-2.5 rounded-2xl ${styles.kpiTile('amber')}`}>
-                    <div className={`text-[10px] font-black uppercase ${styles.mutedText}`}>Active Tracks</div>
-                    <div className="text-xl font-black">{totals.tracksConfigured}/{totals.totalClasses}</div>
+                    <div className={`text-[10px] font-black uppercase ${styles.mutedText}`}>{tx('Active Tracks', 'المسارات النشطة')}</div>
+                    <div className={hasAssignedTracks ? 'text-xl font-black' : 'text-sm sm:text-base font-black leading-snug mt-0.5'}>
+                        {hasAssignedTracks
+                            ? `${totals.tracksConfigured}/${totals.totalClasses}`
+                            : tx('No tracks assigned', 'لا توجد مسارات مخصصة')}
+                    </div>
                 </div>
             </div>
         </section>
@@ -1520,6 +1714,81 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                         <LogOut className="size-4 shrink-0" aria-hidden="true" />
                         {tx('Log out', 'تسجيل الخروج')}
                     </button>
+                    {/* Docked Buddy Header Trigger + Popover (prevents floating overlap over roster/cards) */}
+                    <div ref={buddyPopoverRef} className="relative shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setMobileMenuOpen(false);
+                                setBuddyMenuOpen(prev => !prev);
+                            }}
+                            aria-expanded={buddyMenuOpen}
+                            aria-haspopup="dialog"
+                            title={tx('Study Buddy', 'رفيقك')}
+                            aria-label={tx('Study Buddy', 'رفيقك')}
+                            className={`inline-flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center gap-1.5 rounded-xl px-2 py-1 text-[11px] sm:text-xs cursor-pointer whitespace-nowrap ${buddyMenuOpen ? styles.primaryBtn : styles.secondaryBtn}`}
+                        >
+                            <BuddyAvatar avatar={user.avatar} size="xs" className="w-6 h-6" />
+                            <span className="hidden md:inline font-black">{tx('Buddy', 'رفيقك')}</span>
+                        </button>
+
+                        {buddyMenuOpen && (
+                            <div
+                                role="dialog"
+                                aria-label={tx('Buddy quick actions', 'إجراءات رفيقك السريعة')}
+                                className={`absolute end-0 top-[calc(100%+0.5rem)] z-50 w-60 rounded-2xl p-3 space-y-2 ${
+                                    styles.isBento
+                                        ? 'bg-white text-black border-[2.5px] border-black shadow-[5px_5px_0px_#000]'
+                                        : 'bg-[#141210] text-[#f5f3ec] border border-[#2f2a24] shadow-[0_12px_32px_rgba(0,0,0,0.65)]'
+                                }`}
+                            >
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <BuddyAvatar avatar={user.avatar} size="xs" />
+                                        <div className="min-w-0">
+                                            <div className="text-xs font-black truncate">{tx('Study Buddy', 'رفيقك الدراسي')}</div>
+                                            <div className={`text-[10px] font-semibold truncate ${styles.mutedText}`}>
+                                                {tx('Docked in header', 'مثبّت في الشريط العلوي')}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setBuddyMenuOpen(false)}
+                                        aria-label={tx('Close Buddy menu', 'إغلاق قائمة رفيقك')}
+                                        className={`w-8 h-8 rounded-lg inline-flex items-center justify-center cursor-pointer ${styles.secondaryBtn}`}
+                                    >
+                                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                                    </button>
+                                </div>
+
+                                <div className="flex flex-col gap-1.5 pt-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setBuddyMenuOpen(false);
+                                            openBuddyChat();
+                                        }}
+                                        className={`w-full min-h-11 px-3 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-2 cursor-pointer ${styles.primaryBtn}`}
+                                    >
+                                        <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                        <span>{tx('Chat with Buddy', 'دردشة مع رفيقك')}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setBuddyMenuOpen(false);
+                                            navigate('/profile');
+                                        }}
+                                        className={`w-full min-h-11 px-3 py-2 rounded-xl text-xs font-black flex items-center justify-center gap-2 cursor-pointer ${styles.secondaryBtn}`}
+                                    >
+                                        <Palette className="w-4 h-4 shrink-0" aria-hidden="true" />
+                                        <span>{tx('Customize Avatar', 'تعديل الأفاتار')}</span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
                     <div className="shrink-0">
                         <NotificationCenter currentUser={user} />
                     </div>
