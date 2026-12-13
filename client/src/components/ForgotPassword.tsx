@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Mail, Lock, ArrowLeft, Eye, EyeOff, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 import { api } from '../lib/api';
+import { authEmailErrorMessage, emailAddressIssue, isEmailFieldError, normalizeEmailAddress, normalizeEmailCode } from '../lib/authEmail';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AmbientBackground } from './AmbientBackground';
@@ -20,6 +22,7 @@ interface PasswordStrength {
 
 const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onSuccess }) => {
     const { isBento } = useTheme();
+    const [searchParams, setSearchParams] = useSearchParams();
     const { isArabic, tx } = useLanguage();
     const [step, setStep] = useState<'email' | 'reset'>('email');
     const [email, setEmail] = useState('');
@@ -31,23 +34,32 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onSuccess }) =>
     const [isEmailFocused, setIsEmailFocused] = useState(false);
     const [isPasswordFocused, setIsPasswordFocused] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [emailError, setEmailError] = useState<string | null>(null);
+    const emailInputRef = useRef<HTMLInputElement>(null);
     const [success, setSuccess] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [resendCooldown, setResendCooldown] = useState(0);
 
     useEffect(() => {
-        if (typeof window === 'undefined') return;
-        const params = new URLSearchParams(window.location.search);
-        const paramEmail = params.get('email');
-        const paramCode = params.get('code');
-        if (paramEmail) setEmail(paramEmail.trim());
-        if (paramEmail && paramCode) {
-            setVerificationCode(paramCode.trim());
+        const paramEmail = normalizeEmailAddress(searchParams.get('email') || '');
+        const paramCode = normalizeEmailCode(searchParams.get('code') || '');
+        if (!searchParams.has('email') && !searchParams.has('code')) return;
+        if (paramEmail) setEmail(paramEmail);
+        if (paramCode.length === 6 && !emailAddressIssue(paramEmail, tx)) {
+            setVerificationCode(paramCode);
             setStep('reset');
-            setSuccess(tx('Verification link detected. Enter your new password below.', 'تم التحقق من الرابط. اكتب كلمة السر الجديدة تحت.'));
+            setSuccess(tx('Reset link opened. Enter your new password below.', 'فتحت رابط تغيير كلمة السر. اكتب كلمة السر الجديدة تحت.'));
         }
-    }, [tx]);
+        const remaining = new URLSearchParams(searchParams);
+        remaining.delete('email');
+        remaining.delete('code');
+        setSearchParams(remaining, { replace: true });
+    }, [searchParams, setSearchParams, tx]);
+
+    useEffect(() => {
+        if (step === 'email' && emailError && !loading) emailInputRef.current?.focus();
+    }, [step, emailError, loading]);
 
     useEffect(() => {
         if (resendCooldown <= 0) return;
@@ -58,40 +70,41 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onSuccess }) =>
     }, [resendCooldown]);
 
     const dispatchResetEmail = async () => {
+        const normalizedEmail = normalizeEmailAddress(email);
+        const issue = emailAddressIssue(normalizedEmail, tx);
         setError(null);
+        setEmailError(null);
         setSuccess(null);
         setPreviewUrl(null);
-        if (!isValidEmail(email)) {
-            setError(tx('Please enter a valid email address', 'لو سمحت اكتب إيميل صحيح'));
+        if (issue) {
+            setEmailError(issue);
             return;
         }
+
         setLoading(true);
         try {
-            const res = await api.forgotPassword(email);
-            setSuccess(
-                res.message ||
-                    tx(
-                        `A 6-digit verification code was sent to ${email}. Check your inbox or spam folder.`,
-                        `بعتنالك كود من 6 أرقام على ${email}. شوف صندوق الوارد أو الـ Spam.`
-                    )
-            );
-            if (res.previewUrl) setPreviewUrl(res.previewUrl);
+            const res = await api.forgotPassword(normalizedEmail);
+            setEmail(normalizedEmail);
+            setVerificationCode('');
+            setSuccess(res.deliveryStatus === 'simulated'
+                ? tx('Test email only. No email was sent. Open the preview to get the code.', 'ده اختبار فقط. مفيش إيميل اتبعت. افتح المعاينة عشان تشوف الكود.')
+                : tx('If this email is registered, we’ll send a 6-digit code. Check your inbox and Spam, or choose Change email to correct the address.', 'لو الإيميل ده مسجّل، هنبعتلك كود من ٦ أرقام. راجع صندوق الوارد والرسائل المزعجة، أو اختار تغيير الإيميل لو فيه غلط.'));
+            if (res.deliveryStatus === 'simulated' && res.previewUrl) setPreviewUrl(res.previewUrl);
             setResendCooldown(60);
             setStep('reset');
         } catch (err) {
-            setError((err as Error).message);
+            const message = authEmailErrorMessage(err, 'send', tx);
+            if (step === 'email' && isEmailFieldError(err)) {
+                setEmailError(message);
+            } else {
+                setError(message);
+            }
         } finally {
             setLoading(false);
         }
     };
     const [passwordStrength, setPasswordStrength] = useState<PasswordStrength | null>(null);
     const [passwordsMatch, setPasswordsMatch] = useState<boolean | null>(null);
-
-    // Email validation
-    const isValidEmail = (email: string): boolean => {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        return emailRegex.test(email);
-    };
 
     // Password strength checker
     const checkPasswordStrength = useCallback((password: string): PasswordStrength => {
@@ -146,33 +159,7 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onSuccess }) =>
 
     const handleVerifyEmail = async (e: React.FormEvent) => {
         e.preventDefault();
-        setError(null);
-        setSuccess(null);
-
-        if (!isValidEmail(email)) {
-            setError(tx('Please enter a valid email address', 'لو سمحت اكتب إيميل صحيح'));
-            return;
-        }
-
-        setLoading(true);
-
-        try {
-            const res = await api.forgotPassword(email);
-            setSuccess(
-                res.message ||
-                    tx(
-                        `A 6-digit verification code was sent to ${email}. Check your inbox or spam folder.`,
-                        `بعتنالك كود من 6 أرقام على ${email}. شوف صندوق الوارد أو الـ Spam.`
-                    )
-            );
-            if (res && res.previewUrl) setPreviewUrl(res.previewUrl);
-            setResendCooldown(60);
-            setStep('reset');
-        } catch (err) {
-            setError((err as Error).message);
-        } finally {
-            setLoading(false);
-        }
+        await dispatchResetEmail();
     };
 
     const handleResetPassword = async (e: React.FormEvent) => {
@@ -195,16 +182,22 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onSuccess }) =>
             return;
         }
 
+        const cleanedCode = normalizeEmailCode(verificationCode);
+        if (cleanedCode.length !== 6) {
+            setError(tx('Enter the latest 6-digit reset code from your email.', 'اكتب آخر كود تغيير من ٦ أرقام وصلك على الإيميل.'));
+            return;
+        }
+
         setLoading(true);
 
         try {
-            await api.resetPassword(email, newPassword, verificationCode);
+            await api.resetPassword(normalizeEmailAddress(email), newPassword, cleanedCode);
             setSuccess(tx('Password reset successfully! Redirecting to login...', 'اتغيرت كلمة السر بنجاح! بنحولك لتسجيل الدخول...'));
             setTimeout(() => {
                 onSuccess();
             }, 2000);
         } catch (err) {
-            setError((err as Error).message);
+            setError(authEmailErrorMessage(err, 'reset', tx));
         } finally {
             setLoading(false);
         }
@@ -393,7 +386,7 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onSuccess }) =>
                 {/* Right Form Column */}
                 <div className="md:col-span-7 p-5 sm:p-6 md:p-7 flex flex-col justify-center">
                     {error && (
-                        <div className={`mb-4 px-3.5 py-2.5 rounded-xl flex items-center gap-2.5 text-xs sm:text-sm animate-in slide-in-from-top-2 ${
+                        <div role="alert" className={`mb-4 px-3.5 py-2.5 rounded-xl flex items-center gap-2.5 text-xs sm:text-sm animate-in slide-in-from-top-2 ${
                             isBento
                                 ? 'bg-[#fee2e2] border-2 border-black text-black font-bold shadow-[3px_3px_0px_#000]'
                                 : 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
@@ -404,7 +397,7 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onSuccess }) =>
                     )}
 
                     {success && (
-                        <div className={`mb-4 px-3.5 py-2.5 rounded-xl flex items-center gap-2.5 text-xs sm:text-sm animate-in slide-in-from-top-2 ${
+                        <div role="status" className={`mb-4 px-3.5 py-2.5 rounded-xl flex items-center gap-2.5 text-xs sm:text-sm animate-in slide-in-from-top-2 ${
                             isBento
                                 ? 'bg-[#dcfce7] border-2 border-black text-black font-bold shadow-[3px_3px_0px_#000]'
                                 : 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-green-700 dark:text-green-300'
@@ -415,28 +408,42 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onSuccess }) =>
                     )}
 
                     {step === 'email' ? (
-                        <form onSubmit={handleVerifyEmail} className="space-y-4">
+                        <form onSubmit={handleVerifyEmail} noValidate className="space-y-4">
                             <div>
-                                <label className={fieldLabelClass}>{tx('Email Address', 'البريد الإلكتروني')}</label>
+                                <label htmlFor="reset-email" className={fieldLabelClass}>{tx('Email Address', 'البريد الإلكتروني')}</label>
                                 <div className="relative group">
                                     <Mail className={`absolute start-3.5 top-1/2 -translate-y-1/2 ${fieldIconClass}`} />
                                     <input
+                                        id="reset-email"
+                                        ref={emailInputRef}
                                         type="email"
+                                        inputMode="email"
+                                        autoCapitalize="none"
+                                        spellCheck={false}
+                                        aria-invalid={Boolean(emailError)}
+                                        aria-describedby={emailError ? 'reset-email-error' : undefined}
                                         value={email}
-                                        onChange={(e) => setEmail(e.target.value)}
+                                        onChange={(e) => {
+                                            setEmail(e.target.value);
+                                            setEmailError(null);
+                                            setError(null);
+                                        }}
                                         onFocus={() => setIsEmailFocused(true)}
                                         onBlur={() => setIsEmailFocused(false)}
-                                        placeholder="wilbur@futurerobins.com"
+                                        placeholder="name@example.com"
                                         className={getInputClass('ps-11 pe-4 py-3')}
                                         required
                                         autoComplete="email"
                                     />
                                 </div>
+                                {emailError && (
+                                    <p role="alert" id="reset-email-error" className="mt-1.5 ms-1 text-xs font-semibold text-red-700 dark:text-red-300">{emailError}</p>
+                                )}
                             </div>
 
                             <button
                                 type="submit"
-                                disabled={loading || !isValidEmail(email)}
+                                disabled={loading}
                                 className={submitBtnClass}
                             >
                                 {loading ? renderSpinnerLabel(tx('Verifying...', 'جاري التحقق...')) : tx('Verify Email', 'إرسال كود التحقق')}
@@ -447,8 +454,11 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onSuccess }) =>
                             </p>
                         </form>
                     ) : (
-                        <form onSubmit={handleResetPassword} className="space-y-3.5">
+                        <form onSubmit={handleResetPassword} noValidate className="space-y-3.5">
                             <div>
+                                <p className="mb-2 break-words text-xs">
+                                    {tx('Email: ', 'الإيميل: ')}<strong className="ltr-isolate">{email}</strong>
+                                </p>
                                 <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                                     <label className={`block text-xs ms-0.5 ${isBento ? 'font-black uppercase tracking-wider text-black' : 'font-semibold text-slate-700 dark:text-slate-300'}`}>
                                         {tx('6-Digit Verification Code', 'كود التحقق (6 أرقام)')}
@@ -459,7 +469,11 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onSuccess }) =>
                                             onClick={() => {
                                                 setStep('email');
                                                 setError(null);
+                                                setEmailError(null);
                                                 setSuccess(null);
+                                                setVerificationCode('');
+                                                setPreviewUrl(null);
+                                                setResendCooldown(0);
                                             }}
                                             className={`btn-unstyled transition-colors cursor-pointer underline underline-offset-2 ${isBento ? 'text-slate-600 hover:text-black' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'}`}
                                         >
@@ -482,7 +496,8 @@ const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBack, onSuccess }) =>
                                     inputMode="numeric"
                                     maxLength={6}
                                     value={verificationCode}
-                                    onChange={(e) => setVerificationCode(e.target.value.trim())}
+                                    autoComplete="one-time-code"
+                                    onChange={(e) => setVerificationCode(normalizeEmailCode(e.target.value))}
                                     placeholder="000000"
                                     className={`w-full px-4 py-2.5 rounded-xl tracking-[0.3em] font-mono text-center text-base font-black transition-all ${
                                         isBento

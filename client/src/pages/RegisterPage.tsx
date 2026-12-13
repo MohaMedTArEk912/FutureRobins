@@ -1,35 +1,26 @@
 import React from 'react';
 import RegisterScreen from '../components/RegisterScreen';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { UserData } from '../lib/api';
+import { consumeAuthReturnPath } from '../lib/navigation';
 
 const RegisterPage: React.FC = () => {
     const { completeAuthSession } = useAuth();
     const navigate = useNavigate();
+    const returnTo = (useLocation().state as { returnTo?: unknown } | null)?.returnTo;
 
     const handleVerified = (user: UserData, token: string) => {
         const result = completeAuthSession(user, token);
-        sessionStorage.removeItem('suppressRedirectAfterLogin');
+        const destination = consumeAuthReturnPath(returnTo);
         const isAdmin = Boolean(result?.isAdmin || result?.user?.role === 'admin');
-        if (isAdmin) {
-            sessionStorage.removeItem('redirectAfterLogin');
-            navigate('/admin', { replace: true });
-            return;
-        }
-        const redirect = sessionStorage.getItem('redirectAfterLogin');
-        if (redirect) {
-            sessionStorage.removeItem('redirectAfterLogin');
-            navigate(redirect, { replace: true });
-        } else {
-            navigate('/', { replace: true });
-        }
+        navigate(isAdmin ? '/admin' : destination || '/', { replace: true });
     };
 
     return (
         <RegisterScreen
             onVerified={handleVerified}
-            onSwitchToLogin={() => navigate('/login')}
+            onSwitchToLogin={() => navigate('/login', { state: { returnTo } })}
         />
     );
 };

@@ -29,3 +29,32 @@ export function navigateBackSafely(
         navigate(fallbackPath, { replace: true });
     }
 }
+
+/** Accept only a route inside Future Robins, including its query and fragment. */
+export function getAuthReturnPath(value: unknown): string | null {
+    if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
+        return null;
+    }
+    try {
+        const home = 'https://future-robins.invalid';
+        const target = new URL(value, home);
+        if (target.origin !== home || /^(\/login|\/register|\/verify-email|\/forgot-password)\/?$/i.test(target.pathname)) {
+            return null;
+        }
+        return target.pathname + target.search + target.hash;
+    } catch {
+        return null;
+    }
+}
+
+export function consumeAuthReturnPath(routerPath?: unknown): string | null {
+    let storedPath: string | null = null;
+    try {
+        storedPath = sessionStorage.getItem('redirectAfterLogin');
+        sessionStorage.removeItem('redirectAfterLogin');
+        sessionStorage.removeItem('suppressRedirectAfterLogin');
+    } catch {
+        // The router state still works if storage is blocked in a mail browser.
+    }
+    return getAuthReturnPath(routerPath) ?? getAuthReturnPath(storedPath);
+}

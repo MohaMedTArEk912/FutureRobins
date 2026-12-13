@@ -16,6 +16,7 @@ import {
 import { AmbientBackground } from './AmbientBackground';
 import { AnimatedCharacter } from './AnimatedCharacter.tsx';
 import { api, type UserData } from '../lib/api';
+import { authEmailErrorMessage, emailAddressIssue, isEmailFieldError, normalizeEmailAddress, normalizeEmailCode } from '../lib/authEmail';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AuthThemeButton } from './common/AuthThemeButton';
@@ -29,7 +30,7 @@ interface RegisterScreenProps {
 
 const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToLogin }) => {
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const { isBento } = useTheme();
     const { isArabic, tx } = useLanguage();
 
@@ -47,6 +48,8 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
 
     const [otp, setOtp] = useState('');
     const [error, setError] = useState<string | null>(null);
+    const [emailError, setEmailError] = useState<string | null>(null);
+    const emailInputRef = useRef<HTMLInputElement>(null);
     const [info, setInfo] = useState<string | null>(null);
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -59,6 +62,10 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
     const [isPasswordFocused, setIsPasswordFocused] = useState(false);
 
     const autoVerifyAttemptedRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        if (step === 'details' && emailError && !isSubmitting) emailInputRef.current?.focus();
+    }, [step, emailError, isSubmitting]);
 
     useEffect(() => {
         if (resendCooldown <= 0) return;
@@ -81,7 +88,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
         }
         if (res.alreadyVerified) {
             setAlreadyVerified(true);
-            setInfo(res.message || tx('Your email is already verified! Please sign in to continue.', 'إيميلك متفعل أصلاً! سجل دخول عشان تكمل.'));
+            setInfo(tx('Your email is already verified. Sign in to continue.', 'إيميلك متفعل بالفعل. سجل دخول عشان تكمل.'));
             return;
         }
         setError(tx('Verification succeeded without a session token. Please sign in.', 'التأكيد تم، سجل دخول دلوقتي عشان تكمل.'));
@@ -89,9 +96,9 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
 
     // Auto-verify when user opens the redirect verification link from their inbox
     useEffect(() => {
-        const paramEmail = (searchParams.get('email') || '').trim().toLowerCase();
+        const paramEmail = normalizeEmailAddress(searchParams.get('email') || '');
         const paramToken = (searchParams.get('token') || '').trim();
-        const paramOtp = (searchParams.get('otp') || searchParams.get('code') || '').trim();
+        const paramOtp = normalizeEmailCode(searchParams.get('otp') || searchParams.get('code') || '');
 
         if (!paramToken && !(paramEmail && paramOtp)) return;
 
@@ -100,7 +107,10 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
         autoVerifyAttemptedRef.current = key;
 
         if (paramEmail) setEmail(paramEmail);
-        if (paramOtp && !paramToken) setOtp(paramOtp.replace(/\D/g, '').slice(0, 6));
+        if (paramOtp && !paramToken) setOtp(paramOtp);
+        const remaining = new URLSearchParams(searchParams);
+        for (const key of ['email', 'token', 'otp', 'code']) remaining.delete(key);
+        setSearchParams(remaining, { replace: true });
 
         setStep('verify');
         setError(null);
@@ -116,35 +126,36 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
             })
             .catch((err) => {
                 setInfo(null);
-                setError(err instanceof Error ? err.message : tx('Email link verification failed. You can enter your 6-digit OTP code or resend.', 'الرابط منفعش، اكتب كود التفعيل الـ 6 أرقام أو ابعته تاني.'));
+                setError(authEmailErrorMessage(err, 'verify', tx));
             })
             .finally(() => {
                 setIsRedirectVerifying(false);
             });
-    }, [searchParams, handleVerificationResponse, tx]);
+    }, [searchParams, setSearchParams, handleVerificationResponse, tx]);
 
     const dispatchVerificationEmail = async () => {
-        const normalizedEmail = email.toLowerCase().trim();
+        const normalizedEmail = normalizeEmailAddress(email);
         const trimmedName = name.trim();
-
-        if (!trimmedName || trimmedName.length < 2) {
-            setError(tx('Full name must be at least 2 characters', 'الاسم لازم يكون حرفين على الأقل'));
-            return;
-        }
-        if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-            setError(tx('Please provide a valid email address', 'لو سمحت اكتب إيميل صحيح'));
-            return;
-        }
-        if (!password || password.length < 6) {
-            setError(tx('Password must be at least 6 characters long', 'كلمة السر لازم تكون 6 حروف على الأقل'));
-            return;
-        }
-
         setError(null);
+        setEmailError(null);
         setInfo(null);
         setPreviewUrl(null);
-        setIsSubmitting(true);
 
+        if (!trimmedName || trimmedName.length < 2) {
+            setError(tx('Full name must be at least 2 characters.', 'الاسم لازم يكون حرفين على الأقل.'));
+            return;
+        }
+        const issue = emailAddressIssue(normalizedEmail, tx);
+        if (issue) {
+            setEmailError(issue);
+            return;
+        }
+        if (password.length < 6) {
+            setError(tx('Password must be at least 6 characters.', 'كلمة السر لازم تكون ٦ حروف أو أرقام على الأقل.'));
+            return;
+        }
+
+        setIsSubmitting(true);
         try {
             const userId = normalizedEmail.replace(/[^a-z0-9]/g, '_');
             const res = await api.requestRegistrationVerification({
@@ -158,20 +169,31 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
             setStep('verify');
             setOtp('');
             setAlreadyVerified(false);
-            if (res.previewUrl) setPreviewUrl(res.previewUrl);
+            if (res.deliveryStatus === 'simulated' && res.previewUrl) setPreviewUrl(res.previewUrl);
             setResendCooldown(60);
-            setInfo(
-                res.message ||
-                    tx(
-                        `We sent a 6-digit OTP code and verification link to ${res.email || normalizedEmail}.`,
-                        `بعتنالك كود تفعيل من 6 أرقام ورابط تأكيد على ${res.email || normalizedEmail}.`
-                    )
-            );
+            setInfo(res.deliveryStatus === 'simulated'
+                ? tx('Test email only. No email was sent. Open the preview to get the code.', 'ده اختبار فقط. مفيش إيميل اتبعت. افتح المعاينة عشان تشوف الكود.')
+                : tx('Check your inbox and Spam for the code. If the address is wrong, choose Change email.', 'راجع صندوق الوارد والرسائل المزعجة عشان تلاقي الكود. لو العنوان غلط اختار تغيير الإيميل.'));
         } catch (err) {
-            setError(err instanceof Error ? err.message : tx('Could not send verification email', 'مقدرناش نبعت إيميل التحقق، جرب تاني'));
+            const message = authEmailErrorMessage(err, 'send', tx);
+            if (step === 'details' && isEmailFieldError(err)) {
+                setEmailError(message);
+            } else {
+                setError(message);
+            }
         } finally {
             setIsSubmitting(false);
         }
+    };
+
+    const editEmail = () => {
+        setStep('details');
+        setError(null);
+        setEmailError(null);
+        setInfo(null);
+        setPreviewUrl(null);
+        setOtp('');
+        setResendCooldown(0);
     };
 
     const handleRequestSubmit = async (e: React.FormEvent) => {
@@ -181,22 +203,23 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
 
     const handleVerifyOtpSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        const cleanedOtp = otp.replace(/\D/g, '').trim();
+        const cleanedOtp = normalizeEmailCode(otp);
         if (cleanedOtp.length !== 6) {
             setError(tx('Please enter the 6-digit verification code sent to your email.', 'اكتب الكود المكون من 6 أرقام اللي اتبعتلك على الإيميل.'));
             return;
         }
 
         setError(null);
+        setInfo(null);
         setIsSubmitting(true);
         try {
             const res = await api.verifyRegistration({
-                email: email.toLowerCase().trim(),
+                email: normalizeEmailAddress(email),
                 otp: cleanedOtp
             });
             handleVerificationResponse(res);
         } catch (err) {
-            setError(err instanceof Error ? err.message : tx('Verification failed. Please check the code and try again.', 'التفعيل منفعش، اتأكد من الكود وجرب تاني.'));
+            setError(authEmailErrorMessage(err, 'verify', tx));
         } finally {
             setIsSubmitting(false);
         }
@@ -455,7 +478,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
                     </div>
 
                     {error && (
-                        <div className={`p-3.5 flex items-center gap-2.5 text-xs font-semibold animate-shake ${
+                        <div role="alert" className={`p-3.5 flex items-center gap-2.5 text-xs font-semibold animate-shake ${
                             isBento
                                 ? 'bg-[#fde047] text-black border-[2.5px] border-black rounded-xl shadow-[3px_3px_0px_#000] font-black'
                                 : 'bg-[#2a1418] border border-[#fb7185]/45 text-[#fb7185] rounded-2xl'
@@ -466,7 +489,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
                     )}
 
                     {info && (
-                        <div className={`p-3.5 flex items-start gap-2.5 text-xs font-semibold ${
+                        <div role="status" className={`p-3.5 flex items-start gap-2.5 text-xs font-semibold ${
                             isBento
                                 ? 'bg-[#dcfce7] border-[2.5px] border-black text-black rounded-xl shadow-[3px_3px_0px_#000] font-bold'
                                 : 'bg-[#192211] border border-[#bef264]/40 text-[#bef264] rounded-2xl'
@@ -492,7 +515,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
                     )}
 
                     {step === 'details' ? (
-                        <form onSubmit={handleRequestSubmit} className="space-y-3 sm:space-y-4">
+                        <form onSubmit={handleRequestSubmit} noValidate className="space-y-3 sm:space-y-4">
                             <div>
                                 <label className={labelClass}>{tx('Character Companion', 'الشخصية المرافقة')}</label>
                                 <div className="grid grid-cols-2 gap-2.5">
@@ -546,22 +569,39 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
                             </div>
 
                             <div className="group">
-                                <label className={labelClass}>{tx('Email Address', 'البريد الإلكتروني')}</label>
+                                <label htmlFor="registration-email" className={labelClass}>{tx('Email Address', 'البريد الإلكتروني')}</label>
                                 <div className="relative">
                                     <Mail className={iconClass} />
                                     <input
+                                        id="registration-email"
+                                        ref={emailInputRef}
                                         type="email"
+                                        inputMode="email"
+                                        autoCapitalize="none"
+                                        spellCheck={false}
+                                        aria-invalid={Boolean(emailError)}
+                                        aria-describedby="registration-email-hint"
                                         value={email}
-                                        onChange={(e) => setEmail(e.target.value)}
+                                        onChange={(e) => {
+                                            setEmail(e.target.value);
+                                            setEmailError(null);
+                                            setError(null);
+                                        }}
                                         onFocus={() => setIsEmailFocused(true)}
                                         onBlur={() => setIsEmailFocused(false)}
-                                        placeholder="lewis@futurerobins.com"
+                                        placeholder="name@example.com"
                                         disabled={isSubmitting}
                                         className={inputClass}
                                         autoComplete="email"
                                         required
                                     />
                                 </div>
+                                <p id="registration-email-hint" role={emailError ? 'alert' : undefined} className={`mt-1.5 ms-1 text-xs ${emailError
+                                    ? (isBento ? 'text-red-800 font-bold' : 'text-[#fb7185]')
+                                    : (isBento ? 'text-gray-700' : 'text-[#a8a29e]')
+                                }`}>
+                                    {emailError || tx('Use an address you can open to get your verification code.', 'استخدم إيميل تقدر تفتحه عشان تستقبل كود التفعيل.')}
+                                </p>
                             </div>
 
                             <div className="group">
@@ -626,23 +666,18 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
                                     : 'bg-[#1c1917] border border-[#2e2924] text-[#d6d0c7]'
                             }`}>
                                 <div className="truncate">
-                                    <span className="opacity-75">{tx('Sent to: ', 'اتبعَت لـ: ')}</span>
+                                    <span className="opacity-75">{tx('Email: ', 'الإيميل: ')}</span>
                                     <strong className="font-bold ltr-isolate">{email || tx('your email', 'إيميلك')}</strong>
                                 </div>
-                                {name && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setStep('details');
-                                            setError(null);
-                                            setInfo(null);
-                                        }}
-                                        className="btn-unstyled inline-flex items-center gap-1 text-xs font-bold underline shrink-0 bg-transparent border-0 cursor-pointer"
-                                    >
-                                        <ArrowLeft className={`w-3 h-3 ${isArabic ? 'rotate-180' : ''}`} />
-                                        <span>{tx('Edit', 'تعديل')}</span>
-                                    </button>
-                                )}
+                                <button
+                                    type="button"
+                                    onClick={editEmail}
+                                    disabled={isSubmitting || isRedirectVerifying}
+                                    className="btn-unstyled inline-flex items-center gap-1 text-xs font-bold underline shrink-0 bg-transparent border-0 cursor-pointer disabled:opacity-50"
+                                >
+                                    <ArrowLeft className={`w-3 h-3 ${isArabic ? 'rotate-180' : ''}`} />
+                                    <span>{tx('Change email', 'تغيير الإيميل')}</span>
+                                </button>
                             </div>
 
                             {isRedirectVerifying ? (
@@ -680,7 +715,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
                                                 autoComplete="one-time-code"
                                                 maxLength={6}
                                                 value={otp}
-                                                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                                onChange={(e) => setOtp(normalizeEmailCode(e.target.value))}
                                                 placeholder="• • • • • •"
                                                 disabled={isSubmitting}
                                                 className={`${inputClass} text-center tracking-[0.45em] font-mono text-base font-extrabold ltr-isolate`}
@@ -690,7 +725,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
                                         <p className={`text-[11px] mt-1.5 ms-1 ${isBento ? 'text-gray-700 font-semibold' : 'text-[#a8a29e]'}`}>
                                             {tx('Tip: You can enter the 6-digit code above', 'تقدر تكتب الكود المكون من 6 أرقام فوق')}{' '}
                                             <strong>{tx('or', 'أو')}</strong>{' '}
-                                            {tx('click the redirect button directly inside the email.', 'تضغط على زرار التفعيل مباشرة جوه الإيميل.')}
+                                            {tx('open the link in the email. Use the latest code if you requested more than one.', 'افتح رابط التفعيل من الإيميل. لو طلبت أكتر من كود استخدم آخر واحد.')}
                                         </p>
                                     </div>
 

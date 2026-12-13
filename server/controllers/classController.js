@@ -1984,7 +1984,7 @@ export const sendHomeworkAlert = async (req, res) => {
       }
     }));
 
-    const emailedCount = await dispatchClassAlertEmails({
+    const emailQueuedCount = await dispatchClassAlertEmails({
       targetIds: resolvedTargetIds,
       teacherName: req.user?.name || 'Teacher',
       className: clan.name,
@@ -2015,9 +2015,9 @@ export const sendHomeworkAlert = async (req, res) => {
     clanCache.invalidateClan(clanId);
 
     res.json({
-      message: `Sent homework reminder to ${resolvedTargetIds.length} student${resolvedTargetIds.length === 1 ? '' : 's'}${emailedCount > 0 ? ` (emailed ${emailedCount})` : ''}`,
+      message: `Sent homework reminder to ${resolvedTargetIds.length} student${resolvedTargetIds.length === 1 ? '' : 's'}${emailQueuedCount > 0 ? ` (email queued for ${emailQueuedCount})` : ''}`,
       alertedCount: resolvedTargetIds.length,
-      emailedCount,
+      emailQueuedCount,
       alertedUserIds: resolvedTargetIds,
       alertRecord
     });

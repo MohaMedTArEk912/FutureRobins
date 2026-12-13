@@ -4,28 +4,56 @@ import QuizTaking from '../components/QuizTaking';
 import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
+import { useLanguage } from '../context/LanguageContext';
 import { api } from '../lib/api';
 import type { AttemptData } from '../lib/api';
 import type { Quiz, QuizResult, PoolProgressData, Badge } from '../types';
 import { calculateLevel } from '../lib/gamification';
 import { saveAttemptWithOfflineFallback, initOfflineSyncListener } from '../lib/offlineSync';
-import { navigateBackSafely } from '../lib/navigation';
+import { getAuthReturnPath, navigateBackSafely } from '../lib/navigation';
 
 const QuizTakingPage: React.FC = () => {
-    const { quizId: encodedQuizId } = useParams<{ quizId: string }>();
+    // React Router decodes useParams. Decoding again breaks valid IDs containing '%'.
+    const { quizId = '' } = useParams<{ quizId: string }>();
     const [searchParams] = useSearchParams();
-    const { availableQuizzes, userWithRank, refreshData } = useData();
+    const { currentUser } = useAuth();
+    const tournamentId = searchParams.get('tournamentId') || (quizId.startsWith('tournament-') ? quizId.slice('tournament-'.length) : null);
+
+    // Keep attempts scoped to the linked quiz, tournament and account.
+    return (
+        <QuizTakingSession
+            key={JSON.stringify([quizId, tournamentId, currentUser?.userId])}
+            quizId={quizId}
+            tournamentId={tournamentId}
+        />
+    );
+};
+
+const QuizTakingSession: React.FC<{ quizId: string; tournamentId: string | null }> = ({ quizId, tournamentId }) => {
+    const { availableQuizzes, loadingQuizzes, userWithRank, refreshData } = useData();
     const { currentUser, updateUser } = useAuth();
     const { showNotification } = useNotification();
+    const { tx } = useLanguage();
     const navigate = useNavigate();
     const location = useLocation();
+    const userId = currentUser?.userId;
 
-    // Decode the quiz ID to handle special characters
-    const quizId = encodedQuizId ? decodeURIComponent(encodedQuizId) : '';
-    const tournamentId = searchParams.get('tournamentId') || (quizId.startsWith('tournament-') ? quizId.replace('tournament-', '') : null);
-
-    // Find base quiz from cache/DataContext
     const baseQuiz = availableQuizzes.find(q => q.id === quizId || q._id === quizId);
+    const [catalogQuiz, setCatalogQuiz] = useState<Quiz | null>(() => baseQuiz?.questions?.length ? baseQuiz : null);
+
+    // Capture the first real question set before the quiz mounts. Later catalog
+    // refreshes must not reshuffle answers the learner is already working on.
+    if (!catalogQuiz && baseQuiz?.questions?.length) setCatalogQuiz(baseQuiz);
+
+    const trackId = (baseQuiz || catalogQuiz)?.subjectId?.toString();
+    const isTrackLocked = Boolean(
+        trackId &&
+        currentUser &&
+        currentUser.role !== 'admin' &&
+        currentUser.role !== 'teacher' &&
+        currentUser.primaryTrackId?.toString() !== trackId &&
+        !(currentUser.unlockedTracks || []).some(id => id.toString() === trackId)
+    );
 
     // Background offline attempt sync listener
     useEffect(() => {
@@ -36,34 +64,26 @@ const QuizTakingPage: React.FC = () => {
         return cleanup;
     }, [showNotification, refreshData]);
 
-    // Guard: Check if quiz belongs to a locked road
-    useEffect(() => {
-        if (baseQuiz?.subjectId && currentUser && currentUser.role !== 'admin' && currentUser.role !== 'teacher') {
-            const unlocked = (currentUser.unlockedTracks || []).map(id => id.toString());
-            const primary = currentUser.primaryTrackId?.toString();
-            const isAllowed = unlocked.includes(baseQuiz.subjectId.toString()) || primary === baseQuiz.subjectId.toString();
-            if (!isAllowed) {
-                showNotification('info', 'This quiz belongs to a locked track. Please request access from an administrator.');
-                navigate('/', { replace: true });
-            }
-        }
-    }, [baseQuiz, currentUser, navigate, showNotification]);
-
-    // Dynamic session quiz (tailored questions for pool quizzes)
     const [sessionQuiz, setSessionQuiz] = useState<Quiz | null>(null);
     const [poolProgress, setPoolProgress] = useState<PoolProgressData | null>(null);
-    const [isLoadingSession, setIsLoadingSession] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [retrying, setRetrying] = useState(false);
+    const [retryCount, setRetryCount] = useState(0);
+    const waitingForCatalog = loadingQuizzes && !catalogQuiz;
 
     useEffect(() => {
+        // For a cold email link the catalog is initially empty. Never mount the
+        // quiz with an empty, zero-minute placeholder while it is loading.
+        if (!quizId || !userId || isTrackLocked || sessionQuiz || waitingForCatalog) return;
+        if (!tournamentId && !catalogQuiz) return;
+
         let isMounted = true;
 
         const loadSession = async () => {
-            if (!quizId) return;
-
             // Check if this is a tournament with an embedded custom quiz
             if (tournamentId) {
                 try {
-                    const tourn = await api.getTournament(tournamentId, currentUser?.userId);
+                    const tourn = await api.getTournament(tournamentId, userId);
                     if (tourn && tourn.quizMode === 'custom' && tourn.customQuiz?.questions?.length) {
                         const customQuizObj: Quiz = {
                             id: quizId,
@@ -92,59 +112,68 @@ const QuizTakingPage: React.FC = () => {
                         };
                         if (isMounted) {
                             setSessionQuiz(customQuizObj);
-                            setIsLoadingSession(false);
-                            return;
                         }
+                        return;
                     }
                 } catch (tErr) {
                     console.warn('⚠️ Could not load custom tournament quiz:', tErr);
                 }
             }
 
-            const resolvedQuiz = baseQuiz || { id: quizId, title: 'Quiz', description: '', category: '', difficulty: 'Medium', timeLimit: 0, passingScore: 70, icon: '📝', questions: [] } as Quiz;
-            const isPool = Boolean(
-                resolvedQuiz.isQuestionPool ||
-                resolvedQuiz.quizType === 'pool' ||
-                (resolvedQuiz.questionsPerAttempt && resolvedQuiz.questionsPerAttempt < (resolvedQuiz.questions?.length || 0))
-            );
+            if (!catalogQuiz) {
+                if (isMounted) setLoadFailed(true);
+                return;
+            }
 
-            if (isPool) {
-                try {
-                    const sessionData = await api.getQuizSession(quizId, currentUser?.userId);
-                    if (isMounted && sessionData && sessionData.quiz) {
-                        setSessionQuiz(sessionData.quiz);
-                        if (sessionData.isQuestionPool) {
-                            setPoolProgress({
-                                seenCount: sessionData.seenCount || 0,
-                                totalCount: sessionData.totalPoolQuestions || sessionData.quiz.questions.length,
-                                percentage: sessionData.poolCompletionPercentage || 0,
-                                cycle: sessionData.completedCycles || 0,
-                                remainingCount: sessionData.remainingCount
-                            });
-                        }
-                    }
-                } catch (err) {
-                    console.warn('⚠️ Could not load remote pool session, using fallback:', err);
-                    if (isMounted) {
-                        setSessionQuiz(resolvedQuiz);
-                    }
-                } finally {
-                    if (isMounted) setIsLoadingSession(false);
+            const isPool = Boolean(
+                catalogQuiz.isQuestionPool ||
+                catalogQuiz.quizType === 'pool' ||
+                (catalogQuiz.questionsPerAttempt && catalogQuiz.questionsPerAttempt < catalogQuiz.questions.length)
+            );
+            if (!isPool) {
+                if (isMounted) setSessionQuiz(catalogQuiz);
+                return;
+            }
+
+            try {
+                const sessionData = await api.getQuizSession(quizId, userId);
+                if (!sessionData.quiz?.questions?.length) throw new Error('Quiz session has no questions');
+                if (!isMounted) return;
+                setSessionQuiz(sessionData.quiz);
+                if (sessionData.isQuestionPool) {
+                    setPoolProgress({
+                        seenCount: sessionData.seenCount || 0,
+                        totalCount: sessionData.totalPoolQuestions || sessionData.quiz.questions.length,
+                        percentage: sessionData.poolCompletionPercentage || 0,
+                        cycle: sessionData.completedCycles || 0,
+                        remainingCount: sessionData.remainingCount
+                    });
                 }
-            } else {
-                if (isMounted) {
-                    setSessionQuiz(resolvedQuiz);
-                    setIsLoadingSession(false);
-                }
+            } catch (err) {
+                // Preserve the existing behavior of a real cached question set when
+                // the pool service is unavailable, but never use a placeholder.
+                console.warn('Could not load a remote pool session, using the cached quiz:', err);
+                if (isMounted) setSessionQuiz(catalogQuiz);
             }
         };
 
-        loadSession();
+        void loadSession();
 
         return () => {
             isMounted = false;
         };
-    }, [quizId, tournamentId, baseQuiz, currentUser?.userId]);
+    }, [quizId, tournamentId, catalogQuiz, userId, isTrackLocked, sessionQuiz, waitingForCatalog, retryCount]);
+
+    const retryQuiz = async () => {
+        setLoadFailed(false);
+        setRetrying(true);
+        try {
+            await refreshData();
+        } finally {
+            setRetrying(false);
+            setRetryCount(count => count + 1);
+        }
+    };
 
     // Background telemetry heartbeat for live tournament proctoring
     useEffect(() => {
@@ -182,7 +211,7 @@ const QuizTakingPage: React.FC = () => {
     const submittingRef = useRef(false);
 
     const handleComplete = async (result: QuizResult) => {
-        const activeQuiz = sessionQuiz || baseQuiz;
+        const activeQuiz = sessionQuiz;
         if (!currentUser || !activeQuiz) return;
 
         // Prevent duplicate submissions
@@ -326,45 +355,72 @@ const QuizTakingPage: React.FC = () => {
         }
     };
 
-    const activeQuiz = sessionQuiz || baseQuiz;
+    const handleBack = () => {
+        const navState = location.state as { from?: string } | null;
+        const fallbackPath =
+            getAuthReturnPath(navState?.from) ||
+            (tournamentId ? '/tournaments' : null) ||
+            (trackId ? `/?subject=${encodeURIComponent(trackId)}` : '/');
 
-    if (isLoadingSession || !activeQuiz || !currentUser) {
+        navigateBackSafely(navigate, fallbackPath);
+    };
+
+    if (isTrackLocked) {
         return (
-            <div className="h-screen bg-transparent flex items-center justify-center text-gray-500">
+            <div role="status" className="min-h-dvh flex flex-col items-center justify-center gap-4 px-6 text-center">
+                <h1 className="text-xl font-bold">{tx('This quiz is in a locked track', 'الكويز ده في مسار مقفول')}</h1>
+                <p>{tx('Ask your teacher or administrator to give you access.', 'اطلب من المدرس أو الأدمن يفتح لك المسار.')}</p>
+                <button type="button" onClick={handleBack} className="rounded-xl border px-4 py-2 font-bold">
+                    {tx('Go back', 'ارجع')}
+                </button>
+            </div>
+        );
+    }
+
+    if (sessionQuiz && currentUser) {
+        const mappedPowerUps = currentUser.powerUps?.map(p => ({
+            ...p,
+            type: p.type === 'time_freeze' ? 'time' : p.type
+        })) || [];
+
+        return (
+            <QuizTaking
+                quiz={sessionQuiz}
+                user={userWithRank || currentUser}
+                onComplete={handleComplete}
+                onBack={handleBack}
+                powerUps={mappedPowerUps}
+                onPowerUpUsed={handlePowerUpUsed}
+                onUserUpdate={(updates) => updateUser(updates)}
+                poolProgress={poolProgress || undefined}
+            />
+        );
+    }
+
+    if (retrying || loadingQuizzes || (!loadFailed && quizId && (catalogQuiz || baseQuiz?.questions?.length || tournamentId))) {
+        return (
+            <div role="status" className="min-h-dvh bg-transparent flex items-center justify-center text-gray-500">
                 <div className="flex flex-col items-center gap-3">
                     <div className="w-8 h-8 border-4 border-teal-500/30 border-t-teal-600 rounded-full animate-spin" />
-                    <span className="text-sm font-bold">Preparing Questions...</span>
+                    <span className="text-sm font-bold">{tx('Preparing questions…', 'بنجهز الأسئلة…')}</span>
                 </div>
             </div>
         );
     }
 
-    const mappedPowerUps = currentUser.powerUps?.map(p => ({
-        ...p,
-        type: p.type === 'time_freeze' ? 'time' : p.type
-    })) || [];
-
-    const handleBack = () => {
-        const navState = location.state as { from?: string } | null;
-        const fallbackPath =
-            (typeof navState?.from === 'string' && navState.from.startsWith('/') ? navState.from : null) ||
-            (tournamentId ? '/tournaments' : null) ||
-            (activeQuiz?.subjectId ? `/?subject=${encodeURIComponent(activeQuiz.subjectId.toString())}` : '/');
-
-        navigateBackSafely(navigate, fallbackPath);
-    };
-
     return (
-        <QuizTaking
-            quiz={activeQuiz}
-            user={userWithRank || currentUser}
-            onComplete={handleComplete}
-            onBack={handleBack}
-            powerUps={mappedPowerUps}
-            onPowerUpUsed={handlePowerUpUsed}
-            onUserUpdate={(updates) => updateUser(updates)}
-            poolProgress={poolProgress || undefined}
-        />
+        <div role="status" className="min-h-dvh flex flex-col items-center justify-center gap-4 px-6 text-center">
+            <h1 className="text-xl font-bold">{tx('This quiz could not be opened', 'مقدرناش نفتح الكويز ده')}</h1>
+            <p>{tx('Try again. If the link still does not work, ask your teacher for an up-to-date link.', 'جرّب تاني. لو الرابط لسه مش شغال، اطلب من المدرس لينك جديد.')}</p>
+            <div className="flex flex-wrap justify-center gap-2">
+                <button type="button" onClick={() => void retryQuiz()} className="rounded-xl border px-4 py-2 font-bold">
+                    {tx('Try again', 'جرّب تاني')}
+                </button>
+                <button type="button" onClick={handleBack} className="rounded-xl border px-4 py-2 font-bold">
+                    {tx('Go back', 'ارجع')}
+                </button>
+            </div>
+        </div>
     );
 };
 

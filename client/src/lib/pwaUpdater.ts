@@ -1,5 +1,3 @@
-import { registerSW } from 'virtual:pwa-register';
-
 export interface BeforeInstallPromptEvent extends Event {
     prompt: () => Promise<void>;
     userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
@@ -18,9 +16,13 @@ export interface PwaUpdateState {
 
 type UpdateListener = (state: PwaUpdateState) => void;
 
+export function isPwaSessionRoute(path: string): boolean {
+    return /^\/(?:login|register|verify-email|forgot-password)\/?$/i.test(path) ||
+        path.startsWith('/quiz/') || path.startsWith('/game/vs') || path.startsWith('/challenge/');
+}
+
 class PwaUpdater {
     private listeners: Set<UpdateListener> = new Set();
-    private updateSWFunction: ((reloadPage?: boolean) => Promise<void>) | null = null;
     private deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
     private state: PwaUpdateState = {
         needRefresh: false,
@@ -34,6 +36,7 @@ class PwaUpdater {
     };
     private periodicCheckInterval: number | null = null;
     private initialized = false;
+    private refreshing = false;
 
     public init() {
         if (this.initialized || typeof window === 'undefined') return;
@@ -69,56 +72,61 @@ class PwaUpdater {
         });
 
         if ('serviceWorker' in navigator) {
-            const hadController = Boolean(navigator.serviceWorker.controller);
-            let refreshing = false;
+            const workers = navigator.serviceWorker;
+            let hadController = Boolean(workers.controller);
 
-            navigator.serviceWorker.addEventListener('controllerchange', () => {
-                if (!hadController || refreshing) return;
-
-                const path = window.location.pathname;
-                const isActiveSession =
-                    path.startsWith('/quiz/') ||
-                    path.startsWith('/game/vs') ||
-                    path.startsWith('/challenge/');
-
-                if (isActiveSession) {
-                    this.setState({ needRefresh: true });
-                    return;
+            workers.addEventListener('controllerchange', () => {
+                if (hadController && workers.controller) {
+                    this.reloadAfterServiceWorkerUpdate();
                 }
-
-                const key = 'sw_auto_reload_timestamp';
-                const lastReload = sessionStorage.getItem(key);
-                const now = Date.now();
-                if (!lastReload || now - parseInt(lastReload, 10) > 15000) {
-                    refreshing = true;
-                    sessionStorage.setItem(key, now.toString());
-                    window.location.reload();
-                }
+                hadController = Boolean(workers.controller);
             });
 
-            this.updateSWFunction = registerSW({
-                immediate: true,
-                onNeedRefresh: () => {
-                    console.log('[PWA] New update available');
-                    this.setState({ needRefresh: true });
-                },
-                onOfflineReady: () => {
-                    console.log('[PWA] Ready for offline usage');
-                    this.setState({ offlineReady: true });
-                },
-                onRegistered: (registration) => {
-                    if (registration) {
-                        this.setState({ registration, lastChecked: new Date() });
-                        this.setupUpdateTriggers(registration);
-                    }
-                },
-                onRegisterError: (error) => {
+            // Register directly instead of using Workbox's auto-reload client;
+            // every forced refresh must respect an in-progress quiz or form.
+            if (import.meta.env.PROD) {
+                void workers.register(`${import.meta.env.BASE_URL}sw.js`).then((registration) => {
+                    this.setState({
+                        registration,
+                        lastChecked: new Date(),
+                        needRefresh: this.state.needRefresh || Boolean(registration.waiting),
+                    });
+                    this.setupUpdateTriggers(registration);
+                    void workers.ready.then(() => this.setState({ offlineReady: true }));
+                }).catch((error: unknown) => {
                     console.error('[PWA] Service Worker registration failed:', error);
-                }
-            });
+                });
+            }
 
             this.setupChunkErrorRecovery();
         }
+    }
+
+    private reloadAfterServiceWorkerUpdate() {
+        if (this.refreshing || this.deferReloadDuringSession()) return;
+
+        const key = 'sw_auto_reload_timestamp';
+        const now = Date.now();
+        try {
+            const lastReload = Number(sessionStorage.getItem(key));
+            if (lastReload && now - lastReload <= 15000) return;
+            sessionStorage.setItem(key, now.toString());
+        } catch {
+            // The in-memory guard still prevents duplicate updates.
+        }
+        this.reloadPage();
+    }
+
+    private deferReloadDuringSession(): boolean {
+        if (!isPwaSessionRoute(window.location.pathname)) return false;
+        this.setState({ needRefresh: true });
+        return true;
+    }
+
+    private reloadPage() {
+        if (this.refreshing) return;
+        this.refreshing = true;
+        window.location.reload();
     }
 
     private setupUpdateTriggers(registration: ServiceWorkerRegistration) {
@@ -147,20 +155,20 @@ class PwaUpdater {
             this.checkForUpdates();
         });
 
-        // 5. Listen for custom service worker state changes
-        if (registration) {
-            registration.addEventListener('updatefound', () => {
-                const installingWorker = registration.installing;
-                if (installingWorker) {
-                    installingWorker.addEventListener('statechange', () => {
-                        if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                            // New version installed in background and waiting
-                            this.setState({ needRefresh: true });
-                        }
-                    });
+        // An update might already be installing when register() resolves.
+        const watchInstallingWorker = () => {
+            const worker = registration.installing;
+            if (!worker) return;
+            const checkInstalled = () => {
+                if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                    this.setState({ needRefresh: true });
                 }
-            });
-        }
+            };
+            worker.addEventListener('statechange', checkInstalled);
+            checkInstalled();
+        };
+        registration.addEventListener('updatefound', watchInstallingWorker);
+        watchInstallingWorker();
     }
 
     /**
@@ -173,18 +181,21 @@ class PwaUpdater {
                 errorMsg.includes('Loading chunk') ||
                 errorMsg.includes('Importing a module script failed');
 
-            if (isChunkLoadError) {
-                console.warn('[PWA] Detected missing chunk module. Refreshing to load latest application assets...');
-                const key = 'chunk_reload_timestamp';
-                const lastReload = sessionStorage.getItem(key);
-                const now = Date.now();
+            if (!isChunkLoadError || this.refreshing || this.deferReloadDuringSession()) return;
 
-                // Prevent infinite reload loops (ensure at least 10s between auto-reloads)
-                if (!lastReload || now - parseInt(lastReload, 10) > 10000) {
-                    sessionStorage.setItem(key, now.toString());
-                    this.updateApp();
-                }
+            const key = 'chunk_reload_timestamp';
+            const now = Date.now();
+            try {
+                const lastReload = Number(sessionStorage.getItem(key));
+                // Prevent an infinite refresh if the same script is still missing.
+                if (lastReload && now - lastReload <= 10000) return;
+                sessionStorage.setItem(key, now.toString());
+            } catch {
+                // Without persistent state, allow only an explicit refresh.
+                this.setState({ needRefresh: true });
+                return;
             }
+            this.reloadPage();
         };
 
         window.addEventListener('error', (event) => {
@@ -264,13 +275,7 @@ class PwaUpdater {
     }
 
     public async updateApp() {
-        console.log('[PWA] Updating application and activating latest service worker...');
-        if (this.updateSWFunction) {
-            await this.updateSWFunction(true);
-        } else {
-            // Fallback hard reload
-            window.location.reload();
-        }
+        if (!this.deferReloadDuringSession()) this.reloadPage();
     }
 
     public subscribe(listener: UpdateListener): () => void {

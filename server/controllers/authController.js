@@ -10,6 +10,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { getEnrichedUser } from '../services/userService.js';
 import { resolveJwtSecret } from '../utils/jwtSecret.js';
+import { contactEmailSchema } from '../middleware/validationMiddleware.js';
 import {
   sendWelcomeEmail,
   sendPasswordResetEmail,
@@ -124,12 +125,13 @@ export const requestRegistrationVerification = async (req, res) => {
   try {
     const { userId, name, email, password, gender } = req.body || {};
     const resolvedGender = gender === 'female' ? 'female' : 'male';
-    const normalizedEmail = (email || '').toLowerCase().trim();
-    const trimmedName = (name || '').trim();
+    const parsedEmail = contactEmailSchema.safeParse(email);
+    const trimmedName = typeof name === 'string' ? name.trim() : '';
 
-    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || !isDeliverableEmail(normalizedEmail)) {
-      return res.status(400).json({ message: 'Please provide a valid, deliverable email address' });
+    if (!parsedEmail.success || !isDeliverableEmail(parsedEmail.data)) {
+      return res.status(400).json({ code: 'INVALID_EMAIL', message: 'Enter a valid email address that can receive messages.' });
     }
+    const normalizedEmail = parsedEmail.data;
     if (!trimmedName || trimmedName.length < 2) {
       return res.status(400).json({ message: 'Full name must be at least 2 characters' });
     }
@@ -139,7 +141,7 @@ export const requestRegistrationVerification = async (req, res) => {
 
     const existingUser = await User.findOne({ email: normalizedEmail }).select('userId email').lean();
     if (existingUser) {
-      return res.status(400).json({ message: 'User already exists with this email address' });
+      return res.status(400).json({ code: 'EMAIL_IN_USE', message: 'This email already has an account. Sign in or reset your password.' });
     }
 
     const baseUserId = (userId && String(userId).trim())
@@ -180,20 +182,23 @@ export const requestRegistrationVerification = async (req, res) => {
       verifyUrl
     });
 
-    if (!mailResult || !mailResult.success) {
-      await PendingRegistration.deleteOne({ email: normalizedEmail }).catch(() => {});
+    const isDevelopmentPreview = mailResult?.status === 'simulated' && process.env.NODE_ENV !== 'production' && !process.env.VERCEL;
+    if (!mailResult?.success || (mailResult.status === 'simulated' && !isDevelopmentPreview)) {
+      await PendingRegistration.deleteOne({ email: normalizedEmail, verificationToken }).catch(() => {});
       return res.status(502).json({
-        message: 'Could not deliver verification email. Please verify your email address works and try again.',
-        error: mailResult?.error || 'Mail delivery failed'
+        code: 'VERIFICATION_EMAIL_UNAVAILABLE',
+        message: 'We couldn’t send the verification email. Check the address and try again in a moment.'
       });
     }
 
     return res.status(200).json({
       requiresVerification: true,
       email: normalizedEmail,
-      message: 'A 6-digit verification code and confirmation link have been sent to your email.',
-      deliveryStatus: mailResult.status || 'sent',
-      ...(mailResult.status === 'simulated' && mailResult.previewUrl ? { previewUrl: mailResult.previewUrl } : {})
+      message: isDevelopmentPreview
+        ? 'A test verification email was generated. No email was sent.'
+        : 'We sent a 6-digit verification code and a link. Check your inbox and Spam.',
+      deliveryStatus: isDevelopmentPreview ? 'simulated' : 'sent',
+      ...(isDevelopmentPreview && mailResult.previewUrl ? { previewUrl: mailResult.previewUrl } : {})
     });
   } catch (error) {
     console.error('Error in requestRegistrationVerification:', error);
@@ -204,13 +209,18 @@ export const requestRegistrationVerification = async (req, res) => {
 export const verifyRegistration = async (req, res) => {
   try {
     const { email, otp, code, token } = req.body || {};
-    const normalizedEmail = (email || '').toLowerCase().trim();
+    const parsedEmail = contactEmailSchema.safeParse(email);
+    if (email && !parsedEmail.success) {
+      return res.status(400).json({ code: 'INVALID_EMAIL', message: 'Enter a valid email address.' });
+    }
+    const normalizedEmail = parsedEmail.success ? parsedEmail.data : '';
     const submittedOtp = String(otp ?? code ?? '').trim();
     const submittedToken = String(token || '').trim();
 
     if (!submittedToken && (!normalizedEmail || !submittedOtp)) {
       return res.status(400).json({
-        message: 'Provide your 6-digit verification code or open the verification link sent to your email.'
+        code: 'VERIFICATION_CODE_INVALID',
+        message: 'Enter your 6-digit verification code or open the link from your email.'
       });
     }
 
@@ -233,14 +243,16 @@ export const verifyRegistration = async (req, res) => {
         }
       }
       return res.status(400).json({
-        message: 'Verification request not found or expired. Please register again to receive a new code.'
+        code: 'VERIFICATION_EXPIRED',
+        message: 'This verification request expired or was already used. Sign in or request a new code.'
       });
     }
 
     if (pending.expiresAt && new Date() > pending.expiresAt) {
       await PendingRegistration.deleteOne({ _id: pending._id }).catch(() => {});
       return res.status(400).json({
-        message: 'Verification code and link have expired. Please request a new one.'
+        code: 'VERIFICATION_EXPIRED',
+        message: 'The verification code and link have expired. Request a new code.'
       });
     }
 
@@ -248,7 +260,7 @@ export const verifyRegistration = async (req, res) => {
       const expectedBuf = Buffer.from(String(pending.verificationToken), 'utf8');
       const providedBuf = Buffer.from(submittedToken, 'utf8');
       if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
-        return res.status(400).json({ message: 'Invalid verification link token.' });
+        return res.status(400).json({ code: 'VERIFICATION_LINK_INVALID', message: 'This verification link is invalid. Request a new code.' });
       }
     } else if (pending.otp !== submittedOtp) {
       const updated = await PendingRegistration.findByIdAndUpdate(
@@ -259,10 +271,11 @@ export const verifyRegistration = async (req, res) => {
       if (updated && updated.attempts >= 5) {
         await PendingRegistration.deleteOne({ _id: pending._id }).catch(() => {});
         return res.status(429).json({
-          message: 'Too many invalid code attempts. Please submit your details again to get a new verification code.'
+          code: 'VERIFICATION_ATTEMPTS_EXCEEDED',
+          message: 'Too many incorrect codes. Request a new code and try again.'
         });
       }
-      return res.status(400).json({ message: 'Invalid 6-digit verification code. Please check your email and try again.' });
+      return res.status(400).json({ code: 'VERIFICATION_CODE_INVALID', message: 'That code did not match. Enter the latest 6-digit code from your email.' });
     }
 
     const existingUser = await User.findOne({ email: pending.email }).select('emailVerified').lean();
@@ -476,119 +489,116 @@ export const verifySession = async (req, res) => {
   }
 };
 
+const resetRequestResponse = {
+  message: 'If this email is registered, we’ll send a 6-digit reset code. Check your inbox and Spam.'
+};
+const resetCodeError = {
+  code: 'RESET_CODE_INVALID',
+  message: 'That reset code is invalid or expired. Request a new code and use the latest email.'
+};
+
 export const forgotPassword = async (req, res) => {
     try {
-        const { email } = req.body || {};
-        const normalizedEmail = (email || '').toLowerCase().trim();
-
-        if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-            return res.status(400).json({ message: 'Please provide a valid email address' });
+        const parsed = contactEmailSchema.safeParse(req.body?.email);
+        if (!parsed.success || !isDeliverableEmail(parsed.data)) {
+            return res.status(400).json({ code: 'INVALID_EMAIL', message: 'Enter a valid email address.' });
         }
 
-        const user = await User.findOne({ email: normalizedEmail });
+        const user = await User.findOne({ email: parsed.data });
         if (!user) {
-            return res.status(404).json({ message: 'No account found with this email address' });
+            return res.json(resetRequestResponse);
         }
 
-        // Generate cryptographically random 6-digit numeric verification code
+        // Match the resend timer without invalidating a code just sent.
+        const now = Date.now();
+        if (user.resetPasswordExpires && user.resetPasswordExpires.getTime() > now + 14 * 60 * 1000) {
+            return res.json(resetRequestResponse);
+        }
+
         const code = String(crypto.randomInt(100000, 1000000));
         user.resetPasswordCode = code;
-        user.resetPasswordExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 mins expiry
+        user.resetPasswordExpires = new Date(now + 15 * 60 * 1000);
         await user.save();
 
-        // Dispatch Password Reset Code Email and verify delivery
         const mailResult = await sendPasswordResetEmail({
             email: user.email,
             name: user.name,
             resetCode: code
         });
 
-        if (!mailResult || !mailResult.success) {
-            user.resetPasswordCode = undefined;
-            user.resetPasswordExpires = undefined;
-            await user.save();
-            return res.status(502).json({
-                message: 'Failed to send verification email. Please verify mail service settings and try again.',
-                error: mailResult?.error || 'Mail delivery failed'
-            });
+        const isDevelopmentPreview = mailResult?.status === 'simulated' && process.env.NODE_ENV !== 'production' && !process.env.VERCEL;
+        if (!mailResult?.success || (mailResult.status === 'simulated' && !isDevelopmentPreview)) {
+            // Clear only this request so a later code is not accidentally overwritten.
+            await User.updateOne(
+                { _id: user._id, resetPasswordCode: code },
+                { $unset: { resetPasswordCode: '', resetPasswordExpires: '' } }
+            );
+            return res.json(resetRequestResponse);
         }
 
-        res.json({
-            message: 'A 6-digit verification code has been sent to your email.',
-            deliveryStatus: mailResult.status || 'sent',
-            ...(mailResult.status === 'simulated' && mailResult.previewUrl ? { previewUrl: mailResult.previewUrl } : {})
-        });
+        return res.json(isDevelopmentPreview
+            ? { ...resetRequestResponse, deliveryStatus: 'simulated', ...(mailResult.previewUrl ? { previewUrl: mailResult.previewUrl } : {}) }
+            : resetRequestResponse);
     } catch (error) {
         console.error('Error in forgotPassword:', error);
-        res.status(500).json({ message: 'Error processing request', error: error.message });
+        return res.status(500).json({ message: 'We couldn’t process the request right now. Please try again.' });
     }
 };
 
 export const verifyResetCode = async (req, res) => {
     try {
         const { email, code } = req.body || {};
-        const normalizedEmail = (email || '').toLowerCase().trim();
-
-        if (!normalizedEmail || !code) {
-            return res.status(400).json({ valid: false, message: 'Email and verification code are required' });
+        const parsed = contactEmailSchema.safeParse(email);
+        const providedCode = String(code ?? '').trim();
+        if (!parsed.success || !/^\d{6}$/.test(providedCode)) {
+            return res.status(400).json({ valid: false, ...resetCodeError });
         }
 
-        const user = await User.findOne({ email: normalizedEmail });
-        if (!user || !user.resetPasswordCode) {
-            return res.status(400).json({ valid: false, message: 'No active password reset request found for this email' });
+        const user = await User.findOne({ email: parsed.data });
+        if (!user?.resetPasswordCode || user.resetPasswordCode !== providedCode ||
+            !user.resetPasswordExpires || user.resetPasswordExpires.getTime() <= Date.now()) {
+            return res.status(400).json({ valid: false, ...resetCodeError });
         }
 
-        if (user.resetPasswordCode !== String(code).trim()) {
-            return res.status(400).json({ valid: false, message: 'Invalid verification code' });
-        }
-
-        if (user.resetPasswordExpires && new Date() > user.resetPasswordExpires) {
-            return res.status(400).json({ valid: false, message: 'Verification code has expired. Please request a new code.' });
-        }
-
-        res.json({ valid: true, message: 'Verification code confirmed' });
+        return res.json({ valid: true, message: 'Verification code confirmed' });
     } catch (error) {
-        res.status(500).json({ valid: false, message: 'Error verifying code', error: error.message });
+        console.error('Error verifying reset code:', error);
+        return res.status(500).json({ valid: false, message: 'We couldn’t verify the code right now. Please try again.' });
     }
 };
 
 export const resetPassword = async (req, res) => {
     try {
         const { email, newPassword, code } = req.body || {};
-        const normalizedEmail = (email || '').toLowerCase().trim();
-        
-        if (!newPassword || newPassword.length < 6) {
+        const parsed = contactEmailSchema.safeParse(email);
+        const providedCode = String(code ?? '').trim();
+
+        if (typeof newPassword !== 'string' || newPassword.length < 6) {
             return res.status(400).json({ message: 'Password must be at least 6 characters long' });
         }
-
-        if (!code || !String(code).trim()) {
-            return res.status(400).json({ message: 'Verification code is required' });
-        }
-        
-        const user = await User.findOne({ email: normalizedEmail });
-        if (!user) {
-            return res.status(404).json({ message: 'User not found' });
+        if (!parsed.success || !/^\d{6}$/.test(providedCode)) {
+            return res.status(400).json(resetCodeError);
         }
 
-        if (!user.resetPasswordCode) {
-            return res.status(400).json({ message: 'No active reset request found. Please request a verification code first.' });
+        const user = await User.findOne({ email: parsed.data });
+        if (!user?.resetPasswordCode || user.resetPasswordCode !== providedCode ||
+            !user.resetPasswordExpires || user.resetPasswordExpires.getTime() <= Date.now()) {
+            return res.status(400).json(resetCodeError);
         }
 
-        if (user.resetPasswordCode !== String(code).trim()) {
-            return res.status(400).json({ message: 'Invalid or incorrect verification code' });
-        }
-
-        if (user.resetPasswordExpires && new Date() > user.resetPasswordExpires) {
-            return res.status(400).json({ message: 'Verification code has expired. Please request a new code.' });
-        }
-        
         const salt = await bcrypt.genSalt(10);
-        user.password = await bcrypt.hash(newPassword, salt);
-        user.resetPasswordCode = undefined;
-        user.resetPasswordExpires = undefined;
-        await user.save();
+        const passwordHash = await bcrypt.hash(newPassword, salt);
+        const updated = await User.updateOne(
+            { _id: user._id, resetPasswordCode: providedCode, resetPasswordExpires: { $gt: new Date() } },
+            {
+                $set: { password: passwordHash },
+                $unset: { resetPasswordCode: '', resetPasswordExpires: '' }
+            }
+        );
+        if (!updated.modifiedCount) {
+            return res.status(400).json(resetCodeError);
+        }
 
-        // Dispatch confirmation email (tracked via waitUntil on Vercel)
         runInBackground(
             sendPasswordChangedEmail({
                 email: user.email,
@@ -596,11 +606,11 @@ export const resetPassword = async (req, res) => {
             }),
             'reset-password-email'
         );
-        
-        res.json({ message: 'Password reset successfully' });
+
+        return res.json({ message: 'Password reset successfully' });
     } catch (error) {
         console.error('Error resetting password:', error);
-        res.status(500).json({ message: 'Error resetting password', error: error.message });
+        return res.status(500).json({ message: 'We couldn’t reset your password right now. Please try again.' });
     }
 };
 

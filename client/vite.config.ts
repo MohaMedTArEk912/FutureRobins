@@ -17,6 +17,8 @@ export default defineConfig(({ command, mode }) => ({
       command === 'build' && mode === 'production' && (!deployment || deployment === 'production')),
     VitePWA({
       registerType: 'autoUpdate',
+      filename: 'sw.js',
+      injectRegister: null, // pwaUpdater owns registration and protects active sessions.
       manifest: {
         id: '/',
         name: 'Future Robins',
