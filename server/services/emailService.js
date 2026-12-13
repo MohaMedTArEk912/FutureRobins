@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { buildAppLink, isHostedRuntime, resolvePublicAppOrigin } from '../utils/appLinks.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -14,36 +15,9 @@ if (!process.env.GMAIL_USER && !process.env.SMTP_HOST) {
   }
 }
 
-export function getAppBaseUrl(req) {
-  const explicit =
-    process.env.APP_URL ||
-    process.env.FRONTEND_URL ||
-    process.env.CLIENT_URL;
-  const cleanExplicit = explicit ? String(explicit).trim().replace(/\/+$/, '') : '';
-  const isExplicitLocal = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanExplicit);
-
-  // Use explicit canonical URL only when it is non-local (avoid stale localhost env in hosted/preview envs)
-  if (cleanExplicit && !isExplicitLocal) {
-    return cleanExplicit;
-  }
-
-  const origin = req?.headers?.origin;
-  if (origin && /^https?:\/\//i.test(origin)) {
-    return origin.replace(/\/+$/, '');
-  }
-
-  const fwdHost = req?.headers?.['x-forwarded-host'] || req?.headers?.host;
-  if (fwdHost && !/localhost:5000|127\.0\.0\.1:5000/i.test(String(fwdHost))) {
-    const proto = String(req?.headers?.['x-forwarded-proto'] || 'https').split(',')[0].trim();
-    return `${proto}://${fwdHost}`.replace(/\/+$/, '');
-  }
-
-  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
-  if (vercelProd && String(vercelProd).trim()) {
-    return `https://${String(vercelProd).trim()}`.replace(/\/+$/, '');
-  }
-
-  return cleanExplicit || 'http://localhost:5173';
+// Kept as a service export for account verification and other existing callers.
+export function getAppBaseUrl() {
+  return resolvePublicAppOrigin();
 }
 
 let transporter = null;
@@ -93,11 +67,10 @@ export async function getTransporter(forceRefresh = false) {
     SMTP_PORT,
     SMTP_SECURE,
     SMTP_USER,
-    SMTP_PASS,
-    NODE_ENV
+    SMTP_PASS
   } = process.env;
 
-  const isProduction = NODE_ENV === 'production';
+  const isProduction = isHostedRuntime();
   const isServerless = Boolean(
     process.env.VERCEL || 
     process.env.AWS_LAMBDA_FUNCTION_NAME || 
@@ -341,20 +314,11 @@ export async function sendSupportEmail({
 
   // Fallback if transporter is unavailable
   if (!mailTransporter) {
-    console.log(`\n======================================================`);
-    console.log(`📨 [SIMULATED SUPPORT EMAIL DISPATCH]`);
-    console.log(`To: ${targetRecipient}`);
-    console.log(`Reply-To: ${email}`);
-    console.log(`Subject: [Ticket #${ticketId}] ${subject}`);
-    console.log(`Category: ${category}`);
-    console.log(`Message: ${message}`);
-    console.log(`======================================================\n`);
-
-    return {
-      success: true,
-      status: 'simulated',
-      messageId: `sim-${Date.now()}`
-    };
+    if (isHostedRuntime()) {
+      return { success: false, status: 'failed', error: 'Email service is not configured' };
+    }
+    console.info('[EmailService] Simulated a support email in development.');
+    return { success: true, status: 'simulated', messageId: `sim-${Date.now()}` };
   }
 
   try {
@@ -368,6 +332,9 @@ export async function sendSupportEmail({
     };
 
     const info = await mailTransporter.sendMail(mailOptions);
+    if (Array.isArray(info.accepted) && info.accepted.length === 0) {
+      return { success: false, status: 'failed', error: 'Mail server did not accept the support address' };
+    }
     let previewUrl = '';
 
     if (isEthereal) {
@@ -409,27 +376,20 @@ export function isDeliverableEmail(email) {
  * Core mail dispatcher used by all features with automatic fallbacks and error handling
  */
 export async function dispatchMail({ to, subject, html, text }) {
-  if (!to) {
-    console.warn('⚠️ [EmailService] dispatchMail called with no recipient address.');
-    return { success: false, status: 'no_recipient' };
-  }
+  if (!to) return { success: false, status: 'no_recipient' };
+  if (!isDeliverableEmail(to)) return { success: false, status: 'skipped_undeliverable' };
 
-  const mailTransporter = await getTransporter();
+  let mailTransporter = await getTransporter();
   const fromAddress = resolveFromAddress();
+  const recipient = to.trim();
 
   if (!mailTransporter) {
-    console.log(`\n======================================================`);
-    console.log(`📧 [SIMULATED EMAIL DISPATCH]`);
-    console.log(`To: ${to}`);
-    console.log(`From: ${fromAddress}`);
-    console.log(`Subject: ${subject}`);
-    console.log(`Text: ${text || '(HTML only)'}`);
-    console.log(`======================================================\n`);
-    return {
-      success: process.env.NODE_ENV !== 'production',
-      status: 'simulated',
-      messageId: `sim-${Date.now()}`
-    };
+    if (isHostedRuntime()) {
+      return { success: false, status: 'failed', error: 'Email service is not configured' };
+    }
+    // Do not print learner addresses, verification codes or reset links in logs.
+    console.info('[EmailService] Simulated an email in development.');
+    return { success: true, status: 'simulated', messageId: `sim-${Date.now()}` };
   }
 
   // Attempt delivery with 1 retry for transient network errors (socket resets, timeouts)
@@ -438,18 +398,21 @@ export async function dispatchMail({ to, subject, html, text }) {
     try {
       const info = await mailTransporter.sendMail({
         from: fromAddress,
-        to,
+        to: recipient,
         subject,
         text: text || subject,
         html
       });
+      if (Array.isArray(info.accepted) && info.accepted.length === 0) {
+        return { success: false, status: 'failed', error: 'Mail server did not accept the address' };
+      }
 
       let previewUrl = '';
       if (isEthereal) {
         previewUrl = nodemailer.getTestMessageUrl(info) || '';
         console.log('📬 [EmailService] Test email preview available at:', previewUrl);
       } else {
-        console.log('✅ [EmailService] Delivered email to', to, '| Subject:', subject, '| ID:', info.messageId);
+        console.info('[EmailService] Email accepted by SMTP.');
       }
 
       return {
@@ -460,17 +423,18 @@ export async function dispatchMail({ to, subject, html, text }) {
       };
     } catch (err) {
       lastError = err;
-      console.warn(`⚠️ [EmailService] Attempt ${attempt} failed delivering to ${to}:`, err.message);
+      console.warn(`[EmailService] SMTP attempt ${attempt} failed.`, err.code || 'SMTP_ERROR');
       if (attempt === 1 && (err.code === 'ECONNRESET' || err.code === 'ETIMEDOUT' || err.code === 'ESOCKET')) {
         await new Promise((res) => setTimeout(res, 1000));
-        await getTransporter(true); // force refresh transporter
+        mailTransporter = await getTransporter(true);
+        if (!mailTransporter) break;
       } else {
         break;
       }
     }
   }
 
-  console.error('❌ [EmailService] Failed delivering email to', to, ':', lastError?.message || lastError);
+  console.error('[EmailService] Email was not accepted by SMTP.', lastError?.code || 'SMTP_ERROR');
   return { success: false, status: 'failed', error: lastError?.message || 'Email delivery failed' };
 }
 
@@ -478,6 +442,7 @@ export async function dispatchMail({ to, subject, html, text }) {
  * Sends a welcome email when a user registers
  */
 export async function sendWelcomeEmail({ email, name, userId }) {
+  const welcomeUrl = buildAppLink('/');
   const safeName = escapeHtml(name || 'Champion');
   const safeUserId = escapeHtml(userId || '');
   const subject = `Welcome to Future Robins, ${safeName}! 🚀`;
@@ -520,7 +485,7 @@ export async function sendWelcomeEmail({ email, name, userId }) {
             </div>
 
             <div style="text-align: center;">
-              <a href="${process.env.APP_URL || 'http://localhost:5173'}" class="cta-btn">Enter Future Robins →</a>
+              <a href="${escapeHtml(welcomeUrl)}" class="cta-btn">Enter Future Robins →</a>
             </div>
           </div>
           <div class="footer">
@@ -534,7 +499,7 @@ export async function sendWelcomeEmail({ email, name, userId }) {
   return dispatchMail({
     to: email,
     subject,
-    text: `Welcome to Future Robins, ${safeName}!\n\nYour account has been created. Start taking quizzes, earning XP, and climbing the leaderboard today at ${process.env.APP_URL || 'http://localhost:5173'}.`,
+    text: `Welcome to Future Robins, ${safeName}!\n\nYour account has been created. Start taking quizzes, earning XP, and climbing the leaderboard today at ${welcomeUrl}.`,
     html
   });
 }
@@ -545,7 +510,7 @@ export async function sendWelcomeEmail({ email, name, userId }) {
 export async function sendPasswordResetEmail({ email, name, resetCode }) {
   const safeName = escapeHtml(name || 'User');
   const safeCode = escapeHtml(resetCode);
-  const resetUrl = `${getAppBaseUrl()}/forgot-password?email=${encodeURIComponent(email)}&code=${encodeURIComponent(resetCode)}`;
+  const resetUrl = buildAppLink(`/forgot-password?email=${encodeURIComponent(email)}&code=${encodeURIComponent(resetCode)}`);
   const subject = `Your Password Reset Code: ${safeCode} 🔒`;
 
   const html = `
@@ -575,7 +540,7 @@ export async function sendPasswordResetEmail({ email, name, resetCode }) {
             <div class="code-box">${safeCode}</div>
 
             <div>
-              <a href="${resetUrl}" class="btn">Reset Password Now →</a>
+              <a href="${escapeHtml(resetUrl)}" class="btn">Reset Password Now →</a>
             </div>
             
             <p style="font-size: 13px; color: #64748b; margin-top: 16px;">
@@ -651,6 +616,7 @@ export async function sendPasswordChangedEmail({ email, name }) {
  * Sends an email notification when a track access request is approved by an admin
  */
 export async function sendTrackApprovalEmail({ email, name, subjectTitle, adminNote }) {
+  const tracksUrl = buildAppLink('/tracks');
   const safeName = escapeHtml(name || 'Student');
   const safeTrack = escapeHtml(subjectTitle || 'Requested Track');
   const safeNote = escapeHtml(adminNote || '');
@@ -684,7 +650,7 @@ export async function sendTrackApprovalEmail({ email, name, subjectTitle, adminN
             ${safeNote ? `<div class="note-box"><strong>Admin Note:</strong> ${safeNote}</div>` : ''}
 
             <div style="text-align: center;">
-              <a href="${process.env.APP_URL || 'http://localhost:5173'}/tracks" class="btn">Start Learning Now →</a>
+              <a href="${escapeHtml(tracksUrl)}" class="btn">Start Learning Now →</a>
             </div>
           </div>
           <div class="footer">
@@ -698,7 +664,7 @@ export async function sendTrackApprovalEmail({ email, name, subjectTitle, adminN
   return dispatchMail({
     to: email,
     subject,
-    text: `Hello ${safeName},\n\nYour access request for track "${safeTrack}" has been approved! All modules are now unlocked.\n${safeNote ? `Admin Note: ${safeNote}\n` : ''}\nLogin at: ${process.env.APP_URL || 'http://localhost:5173'}/tracks`,
+    text: `Hello ${safeName},\n\nYour access request for track "${safeTrack}" has been approved! All modules are now unlocked.\n${safeNote ? `Admin Note: ${safeNote}\n` : ''}\nLogin at: ${tracksUrl}`,
     html
   });
 }
@@ -764,6 +730,7 @@ export async function sendTrackRejectionEmail({ email, name, subjectTitle, admin
  * Sends a Clan Invitation email to an invited user
  */
 export async function sendClanInviteEmail({ email, recipientName, inviterName, clanName, clanTag }) {
+  const clanUrl = buildAppLink('/clans');
   const safeRecipient = escapeHtml(recipientName || 'Player');
   const safeInviter = escapeHtml(inviterName || 'A player');
   const safeClan = escapeHtml(clanName || 'Clan');
@@ -803,7 +770,7 @@ export async function sendClanInviteEmail({ email, recipientName, inviterName, c
             </p>
 
             <div>
-              <a href="${process.env.APP_URL || 'http://localhost:5173'}/clans" class="btn">View & Accept Invitation →</a>
+              <a href="${escapeHtml(clanUrl)}" class="btn">View & Accept Invitation →</a>
             </div>
           </div>
           <div class="footer">
@@ -817,7 +784,7 @@ export async function sendClanInviteEmail({ email, recipientName, inviterName, c
   return dispatchMail({
     to: email,
     subject,
-    text: `Hello ${safeRecipient},\n\n${safeInviter} invited you to join their clan: [${safeTag}] ${safeClan}!\n\nOpen Clan Hub to accept: ${process.env.APP_URL || 'http://localhost:5173'}/clans`,
+    text: `Hello ${safeRecipient},\n\n${safeInviter} invited you to join their clan: [${safeTag}] ${safeClan}!\n\nOpen Clan Hub to accept: ${clanUrl}`,
     html
   });
 }
@@ -838,8 +805,7 @@ export async function sendTournamentInviteEmail({
   const safeInviter = escapeHtml(inviterName || 'A competitor');
   const safeTournament = escapeHtml(tournamentName || 'Tournament Arena');
   const safeNote = note ? escapeHtml(note) : '';
-  const appUrl = (process.env.APP_URL || 'http://localhost:5173').replace(/\/+$/, '');
-  const inviteUrl = `${appUrl}/tournaments?invite=${encodeURIComponent(tournamentId)}`;
+  const inviteUrl = buildAppLink(`/tournaments?invite=${encodeURIComponent(tournamentId)}`);
   const kickoffStr = startsAt ? new Date(startsAt).toUTCString() : 'Scheduled';
   const subject = `🏆 ${safeInviter} invited you to "${safeTournament}"!`;
 
@@ -873,7 +839,7 @@ export async function sendTournamentInviteEmail({
             </p>
             ${safeNote ? `<div class="note-box">"${safeNote}"</div>` : ''}
             <div>
-              <a href="${inviteUrl}" class="btn">View & Join Tournament →</a>
+              <a href="${escapeHtml(inviteUrl)}" class="btn">View & Join Tournament →</a>
             </div>
           </div>
           <div class="footer">
@@ -1014,8 +980,8 @@ async function sendConfirmationReceipt(mailTransporter, fromAddress, userEmail, 
 export async function sendWeeklyChallengeWelcomeEmail({ email, name, unsubscribeToken }) {
   const safeName = escapeHtml(name || 'Coder');
   const safeEmail = escapeHtml(email);
-  const baseUrl = process.env.APP_URL || process.env.FRONTEND_URL || 'http://localhost:5173';
-  const unsubscribeUrl = `${baseUrl}/api/newsletter/unsubscribe?email=${encodeURIComponent(email)}&token=${encodeURIComponent(unsubscribeToken || '')}`;
+  const dailyUrl = buildAppLink('/daily');
+  const unsubscribeUrl = buildAppLink(`/api/newsletter/unsubscribe?email=${encodeURIComponent(email)}&token=${encodeURIComponent(unsubscribeToken || '')}`);
   const subject = `⚡ You're Subscribed! New Weekly Challenges & Tracks Await`;
 
   const html = `
@@ -1063,12 +1029,12 @@ export async function sendWeeklyChallengeWelcomeEmail({ email, name, unsubscribe
             </div>
 
             <div style="text-align: center; margin: 24px 0 8px 0;">
-              <a href="${baseUrl}/daily" class="cta-btn">Start Today's Challenge →</a>
+              <a href="${escapeHtml(dailyUrl)}" class="cta-btn">Start Today's Challenge →</a>
             </div>
           </div>
           <div class="footer">
             <p style="margin: 0 0 8px 0;">Future Robins • Powered by Real-Time Code Execution & Gamified Learning</p>
-            <p style="margin: 0;">Subscribed as ${safeEmail}. <a href="${unsubscribeUrl}" class="unsubscribe-link">Unsubscribe at any time</a></p>
+            <p style="margin: 0;">Subscribed as ${safeEmail}. <a href="${escapeHtml(unsubscribeUrl)}" class="unsubscribe-link">Unsubscribe at any time</a></p>
           </div>
         </div>
       </body>
@@ -1078,7 +1044,7 @@ export async function sendWeeklyChallengeWelcomeEmail({ email, name, unsubscribe
   return dispatchMail({
     to: email,
     subject,
-    text: `You're Subscribed to Weekly Challenges & Tracks!\n\nHey ${safeName},\n\nYou'll be the first to know when new algorithmic challenges and learning tracks drop.\n\nPractice today's challenge: ${baseUrl}/daily\n\nTo unsubscribe: ${unsubscribeUrl}`,
+    text: `You're Subscribed to Weekly Challenges & Tracks!\n\nHey ${safeName},\n\nYou'll be the first to know when new algorithmic challenges and learning tracks drop.\n\nPractice today's challenge: ${dailyUrl}\n\nTo unsubscribe: ${unsubscribeUrl}`,
     html
   });
 }
@@ -1091,9 +1057,8 @@ export async function sendChallengeDropBroadcastEmail({ email, name, challengeTi
   const safeTitle = escapeHtml(challengeTitle || 'New Weekly Algorithmic Challenge');
   const safeDesc = escapeHtml(challengeDescription || 'A new algorithmic challenge has just dropped on the platform. Test your code, pass all test cases, and climb the leaderboard.');
   const safeCategory = escapeHtml(trackCategory || 'Algorithms');
-  const baseUrl = process.env.APP_URL || process.env.FRONTEND_URL || 'http://localhost:5173';
-  const targetUrl = challengeUrl || `${baseUrl}/daily`;
-  const unsubscribeUrl = `${baseUrl}/api/newsletter/unsubscribe?email=${encodeURIComponent(email)}&token=${encodeURIComponent(unsubscribeToken || '')}`;
+  const targetUrl = buildAppLink(challengeUrl, { fallback: '/daily', allowExternal: true });
+  const unsubscribeUrl = buildAppLink(`/api/newsletter/unsubscribe?email=${encodeURIComponent(email)}&token=${encodeURIComponent(unsubscribeToken || '')}`);
   const subject = `🔥 New Challenge Dropped: ${safeTitle}`;
 
   const html = `
@@ -1127,13 +1092,13 @@ export async function sendChallengeDropBroadcastEmail({ email, name, challengeTi
               <p style="margin: 0; font-size: 13px; color: #475569;">${safeDesc}</p>
               
               <div style="text-align: center; margin-top: 16px;">
-                <a href="${targetUrl}" class="cta-btn">Solve Challenge Now →</a>
+                <a href="${escapeHtml(targetUrl)}" class="cta-btn">Solve Challenge Now →</a>
               </div>
             </div>
           </div>
           <div class="footer">
             <p style="margin: 0 0 6px 0;">Future Robins Weekly Challenges Notification</p>
-            <a href="${unsubscribeUrl}" style="color: #94a3b8; font-size: 11px;">Unsubscribe from challenge drops</a>
+            <a href="${escapeHtml(unsubscribeUrl)}" style="color: #94a3b8; font-size: 11px;">Unsubscribe from challenge drops</a>
           </div>
         </div>
       </body>
@@ -1192,7 +1157,8 @@ function renderAlertCardHtml({ accentBg = '#fde047', headerColor = '#000000', ba
 export async function sendRegistrationVerificationEmail({ email, name, otp, verifyUrl }) {
   const safeName = escapeHtml(name || 'Learner');
   const safeOtp = escapeHtml(otp);
-  const safeUrl = escapeHtml(verifyUrl);
+  const verificationLink = buildAppLink(verifyUrl, { fallback: '/register' });
+  const safeUrl = escapeHtml(verificationLink);
   const subject = `Verify Your Email: ${safeOtp} 🔐`;
 
   const html = renderAlertCardHtml({
@@ -1216,7 +1182,7 @@ export async function sendRegistrationVerificationEmail({ email, name, otp, veri
   return dispatchMail({
     to: email,
     subject,
-    text: `Hello ${safeName},\n\nVerify your Future Robins email using this 6-digit OTP code: ${safeOtp}\n\nOr click this link to verify automatically: ${verifyUrl}\n\nThis code and link expire in 15 minutes.`,
+    text: `Hello ${safeName},\n\nVerify your Future Robins email using this 6-digit OTP code: ${safeOtp}\n\nOr click this link to verify automatically: ${verificationLink}\n\nThis code and link expire in 15 minutes.`,
     html
   });
 }
@@ -1238,9 +1204,7 @@ export async function sendHomeworkAlertEmail({
     return { success: false, status: 'skipped_undeliverable' };
   }
 
-  const baseUrl = getAppBaseUrl();
-  const safePath = String(actionPath || '/clans').startsWith('/') ? actionPath : `/${actionPath}`;
-  const targetUrl = `${baseUrl}${safePath}`;
+  const targetUrl = buildAppLink(actionPath, { fallback: '/clans' });
   const safeName = escapeHtml(recipientName || 'Student');
   const safeTeacher = escapeHtml(teacherName || 'Your Teacher');
   const safeClass = escapeHtml(className || 'Class');
@@ -1285,11 +1249,7 @@ export async function sendGeneralAlertEmail({
     return { success: false, status: 'skipped_undeliverable' };
   }
 
-  const baseUrl = getAppBaseUrl();
-  const rawLink = String(link || '/').trim();
-  const targetUrl = /^https?:\/\//i.test(rawLink)
-    ? rawLink
-    : `${baseUrl}${rawLink.startsWith('/') ? rawLink : `/${rawLink}`}`;
+  const targetUrl = buildAppLink(link, { allowExternal: true });
   const safeName = escapeHtml(recipientName || 'Learner');
   const safeSender = escapeHtml(senderName || 'Future Robins');
   const safeTitle = escapeHtml(title || 'New Alert');

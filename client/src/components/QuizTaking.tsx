@@ -417,11 +417,13 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
 
     // --- LOGIC: Restore Saved State ---
     const initialSavedState = useMemo(() => {
-        const saved = sessionStorage.getItem(storageKey);
-        if (!saved) return null;
         try {
+            const saved = sessionStorage.getItem(storageKey);
+            if (!saved) return null;
             const parsed = JSON.parse(saved);
-            if (parsed.quizId === quizIdentifier) {
+            // Older direct-link loads could save a zero-time placeholder without
+            // questions. That is not a real attempt and must not be resumed.
+            if (parsed.quizId === quizIdentifier && Array.isArray(parsed.questionOrder) && parsed.questionOrder.length > 0) {
                 return parsed as SavedQuizState;
             }
         } catch (e) {
@@ -451,7 +453,11 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
             questionCorrectness,
             aiEvaluations
         };
-        sessionStorage.setItem(storageKey, JSON.stringify(state));
+        try {
+            sessionStorage.setItem(storageKey, JSON.stringify(state));
+        } catch {
+            // Restricted mail browsers can block storage. Do not block answers.
+        }
     }, [currentQuestion, answers, timeLeft, quizIdentifier, storageKey, showResumePrompt, isSubmitting, questionOrder, embedded, countUpTimer, submittedQuestions, submittedAnswers, questionCorrectness, aiEvaluations]);
 
     const handleResume = () => {
@@ -491,7 +497,11 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
             }
         });
         setOptionsOrder(freshOptionsOrder);
-        sessionStorage.removeItem(storageKey);
+        try {
+            sessionStorage.removeItem(storageKey);
+        } catch {
+            // Continue without persisted progress.
+        }
         setSavedState(null);
         setSubmittedAnswers({});
         setVisitedActualIndices({});
@@ -825,7 +835,11 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
             setIsAiBatchReviewing(false);
         }
 
-        sessionStorage.removeItem(storageKey);
+        try {
+            sessionStorage.removeItem(storageKey);
+        } catch {
+            // Continue without persisted progress.
+        }
         const endTime = Date.now();
         const duration = countUpTimer ? timeLeft : Math.floor((endTime - startTimeRef.current) / 1000);
 

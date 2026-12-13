@@ -2,6 +2,7 @@ import React, { type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import PageLoader from '../components/PageLoader';
+import { getAuthReturnPath } from '../lib/navigation';
 
 export const ProtectedRoute: React.FC<{ children: ReactNode }> = ({ children }) => {
     const { currentUser, isLoading } = useAuth();
@@ -9,18 +10,16 @@ export const ProtectedRoute: React.FC<{ children: ReactNode }> = ({ children }) 
 
     if (isLoading) return <PageLoader />;
     if (!currentUser) {
-        const suppressRedirect = sessionStorage.getItem('suppressRedirectAfterLogin');
-        if (suppressRedirect) {
-            sessionStorage.removeItem('suppressRedirectAfterLogin');
-            return <Navigate to="/login" replace />;
+        const returnTo = getAuthReturnPath(location.pathname + location.search + location.hash);
+        let suppressReturn = false;
+        try {
+            suppressReturn = Boolean(sessionStorage.getItem('suppressRedirectAfterLogin'));
+            if (suppressReturn) sessionStorage.removeItem('suppressRedirectAfterLogin');
+            else if (returnTo && returnTo !== '/') sessionStorage.setItem('redirectAfterLogin', returnTo);
+        } catch {
+            // Navigate with router state even if this browser blocks storage.
         }
-
-        // Save the path the user was trying to access so we can redirect back after login
-        const intendedPath = location.pathname + location.search;
-        if (intendedPath !== '/' && intendedPath !== '/login') {
-            sessionStorage.setItem('redirectAfterLogin', intendedPath);
-        }
-        return <Navigate to="/login" replace />;
+        return <Navigate to="/login" replace state={suppressReturn ? null : { returnTo }} />;
     }
 
     return <>{children}</>;

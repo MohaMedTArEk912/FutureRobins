@@ -1,3 +1,4 @@
+import { toAuthEmailError } from './authEmail';
 import type {
     UserData,
     AttemptData,
@@ -174,7 +175,7 @@ export const api = {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-            throw new Error(data.message || 'Failed to send verification email');
+            throw toAuthEmailError(data, response.status);
         }
         return data;
     },
@@ -192,7 +193,7 @@ export const api = {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-            throw new Error(data.message || 'Email verification failed');
+            throw toAuthEmailError(data, response.status);
         }
         return data;
     },
@@ -563,7 +564,7 @@ export const api = {
         });
         if (!response.ok) {
             const error = await response.json().catch(() => ({}));
-            throw new Error(error.message || 'Failed to send reset code');
+            throw toAuthEmailError(error, response.status);
         }
         return response.json();
     },
@@ -576,7 +577,7 @@ export const api = {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-            throw new Error(data.message || 'Invalid verification code');
+            throw toAuthEmailError(data, response.status);
         }
         return data;
     },
@@ -588,8 +589,8 @@ export const api = {
             body: JSON.stringify({ email, newPassword, code }),
         });
         if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.message || 'Failed to reset password');
+            const error = await response.json().catch(() => ({}));
+            throw toAuthEmailError(error, response.status);
         }
         return response.json();
     },

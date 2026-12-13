@@ -1,32 +1,28 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import LoginScreen from '../components/LoginScreen';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useConfirm } from '../hooks/useConfirm';
 import ConfirmDialog from '../components/ConfirmDialog';
+import { consumeAuthReturnPath } from '../lib/navigation';
 
 const LoginPage: React.FC = () => {
     const { currentUser, isAdmin: authIsAdmin, login, googleLogin } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
+    const returnTo = (location.state as { returnTo?: unknown } | null)?.returnTo;
+    const didRedirect = useRef(false);
     const { confirm, confirmState, handleCancel } = useConfirm();
 
-    // If user is already authenticated and visits /login, restore intended destination or role home
+    // One place handles both already-signed-in visits and completed sign-in.
+    // Otherwise the sign-in callback and this effect can each consume the
+    // destination, and the second navigation sends a homework link to home.
     useEffect(() => {
-        if (currentUser) {
-            if (currentUser.role === 'admin' || authIsAdmin) {
-                sessionStorage.removeItem('redirectAfterLogin');
-                navigate('/admin', { replace: true });
-            } else {
-                const redirect = sessionStorage.getItem('redirectAfterLogin');
-                if (redirect) {
-                    sessionStorage.removeItem('redirectAfterLogin');
-                    navigate(redirect, { replace: true });
-                } else {
-                    navigate('/', { replace: true });
-                }
-            }
-        }
-    }, [currentUser, authIsAdmin, navigate]);
+        if (!currentUser || didRedirect.current) return;
+        didRedirect.current = true;
+        const destination = consumeAuthReturnPath(returnTo);
+        navigate(currentUser.role === 'admin' || authIsAdmin ? '/admin' : destination || '/', { replace: true });
+    }, [currentUser, authIsAdmin, navigate, returnTo]);
 
     // Check for Google auth data in session or local storage (in case popup closed or redirected)
     useEffect(() => {
@@ -40,53 +36,17 @@ const LoginPage: React.FC = () => {
                     sessionStorage.removeItem('googleAuthData');
                     localStorage.removeItem('googleAuthData');
                     localStorage.removeItem('quiz_google_auth_event');
-                    const result = await googleLogin({ email, name, googleId: sub });
-                    sessionStorage.removeItem('suppressRedirectAfterLogin');
-
-                    const isAdminUser = Boolean(result?.isAdmin || result?.user?.role === 'admin');
-
-                    // Admin MUST open directly to the Admin Console (/admin), NOT student view
-                    if (isAdminUser) {
-                        sessionStorage.removeItem('redirectAfterLogin');
-                        navigate('/admin', { replace: true });
-                        return;
-                    }
-
-                    const redirect = sessionStorage.getItem('redirectAfterLogin');
-                    if (redirect) {
-                        sessionStorage.removeItem('redirectAfterLogin');
-                        navigate(redirect, { replace: true });
-                    } else {
-                        navigate('/', { replace: true });
-                    }
+                    await googleLogin({ email, name, googleId: sub });
                 } catch (error) {
                     console.error('Error processing stored Google auth:', error);
                 }
             }
         };
         checkGoogleAuth();
-    }, [googleLogin, navigate]);
+    }, [googleLogin]);
 
     const handleLogin = async (email: string, password: string) => {
-        const result = await login(email, password);
-        sessionStorage.removeItem('suppressRedirectAfterLogin');
-
-        const isAdminUser = Boolean(result?.isAdmin || result?.user?.role === 'admin');
-
-        // Admin MUST open directly to the Admin Console (/admin), NOT student view
-        if (isAdminUser) {
-            sessionStorage.removeItem('redirectAfterLogin');
-            navigate('/admin', { replace: true });
-            return;
-        }
-
-        const redirect = sessionStorage.getItem('redirectAfterLogin');
-        if (redirect) {
-            sessionStorage.removeItem('redirectAfterLogin');
-            navigate(redirect, { replace: true });
-        } else {
-            navigate('/', { replace: true });
-        }
+        await login(email, password);
     };
 
     const handleGoogleSignIn = () => {
@@ -159,23 +119,7 @@ const LoginPage: React.FC = () => {
                 cleanupListeners();
                 try {
                     const { email, name, sub } = data.profile;
-                    const result = await googleLogin({ email, name, googleId: sub });
-                    sessionStorage.removeItem('suppressRedirectAfterLogin');
-
-                    const isAdminUser = Boolean(result?.isAdmin || result?.user?.role === 'admin');
-                    if (isAdminUser) {
-                        sessionStorage.removeItem('redirectAfterLogin');
-                        navigate('/admin', { replace: true });
-                        return;
-                    }
-
-                    const redirect = sessionStorage.getItem('redirectAfterLogin');
-                    if (redirect) {
-                        sessionStorage.removeItem('redirectAfterLogin');
-                        navigate(redirect, { replace: true });
-                    } else {
-                        navigate('/', { replace: true });
-                    }
+                    await googleLogin({ email, name, googleId: sub });
                 } catch (error) {
                     console.error('Google login error:', error);
                     confirm({
@@ -249,8 +193,8 @@ const LoginPage: React.FC = () => {
         <>
             <LoginScreen
                 onLogin={handleLogin}
-                onSwitchToRegister={() => navigate('/register')}
-                onSwitchToForgotPassword={() => navigate('/forgot-password')}
+                onSwitchToRegister={() => navigate('/register', { state: { returnTo } })}
+                onSwitchToForgotPassword={() => navigate('/forgot-password', { state: { returnTo } })}
                 onGoogleSignIn={handleGoogleSignIn}
             />
             <ConfirmDialog

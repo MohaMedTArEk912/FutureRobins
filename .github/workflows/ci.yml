@@ -19,6 +19,8 @@ jobs:
         run: npm ci
       - name: Install client dependencies
         run: npm --prefix client install
+      - name: Test email links and delivery (mock SMTP)
+        run: node --test server/tests/emailLinks.test.js
       - name: Lint (root)
         run: npm run lint
       - name: Lint (client)

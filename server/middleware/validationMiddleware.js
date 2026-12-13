@@ -27,10 +27,17 @@ export const validate = (schema) => (req, res, next) => {
   }
 };
 
+export const contactEmailSchema = z.string()
+  .trim()
+  .toLowerCase()
+  .max(254, { error: 'Enter a valid email address' })
+  .pipe(z.email({ error: 'Enter a valid email address' }));
+
 export const registerSchema = z.object({
   userId: z.string().min(3).optional(),
   name: z.string().min(2),
-  email: z.string().email(),
+  email: contactEmailSchema,
+  gender: z.enum(['male', 'female']).optional(),
   password: z.string().min(6),
   otp: z.string().optional(),
   code: z.string().optional(),

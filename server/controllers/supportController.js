@@ -1,7 +1,5 @@
 import { SupportTicket } from '../models/SupportTicket.js';
-import { sendSupportEmail } from '../services/emailService.js';
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { isDeliverableEmail, sendSupportEmail } from '../services/emailService.js';
 const ALLOWED_CATEGORIES = ['technical', 'bug', 'scoring', 'account', 'feature', 'general'];
 
 /**
@@ -13,7 +11,7 @@ export async function createSupportTicket(req, res) {
     const { email, name, subject, message, category } = req.body || {};
 
     // 1. Validation
-    if (!email || !EMAIL_REGEX.test(String(email).trim())) {
+    if (!isDeliverableEmail(email)) {
       return res.status(400).json({
         success: false,
         message: 'Please provide a valid email address.'
@@ -89,12 +87,20 @@ export async function createSupportTicket(req, res) {
       }
     }
 
+    if (!ticket && emailResult.status !== 'sent') {
+      return res.status(503).json({
+        success: false,
+        message: 'We could not save or send your support ticket. Please try again.'
+      });
+    }
+
     return res.status(200).json({
       success: true,
-      message: 'Your support ticket has been received! Our team will contact you shortly.',
+      message: emailResult.status === 'sent'
+        ? 'Your support ticket has been received.'
+        : 'Your support ticket was saved, but the email notification could not be sent.',
       ticketId,
-      deliveryStatus: emailResult.status,
-      previewUrl: emailResult.previewUrl || undefined
+      deliveryStatus: emailResult.status
     });
   } catch (error) {
     console.error('❌ [SupportController] Unexpected error in createSupportTicket:', error);

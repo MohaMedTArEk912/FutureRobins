@@ -1,8 +1,18 @@
 import { NewsletterSubscriber } from '../models/NewsletterSubscriber.js';
 import { sendWeeklyChallengeWelcomeEmail, sendChallengeDropBroadcastEmail } from '../services/emailService.js';
 import { User } from '../models/User.js';
+import { runInBackground } from '../utils/vercelUtils.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function queueNewsletterWelcome(details) {
+  runInBackground(
+    sendWeeklyChallengeWelcomeEmail(details).then(result => {
+      if (!result.success) console.warn('[Newsletter] Welcome email was not sent:', result.status);
+    }),
+    'newsletter-welcome-email'
+  );
+}
 
 /**
  * Check if current user or email is subscribed to weekly challenges
@@ -92,16 +102,15 @@ export async function subscribe(req, res) {
       if (subscriberName) subscriber.name = subscriberName;
       await subscriber.save();
 
-      // Send welcome email asynchronously
-      sendWeeklyChallengeWelcomeEmail({
+      queueNewsletterWelcome({
         email: normalizedEmail,
         name: subscriber.name,
         unsubscribeToken: subscriber.unsubscribeToken
-      }).catch(err => console.error('⚠️ [Newsletter] Failed to dispatch welcome email:', err.message));
+      });
 
       return res.status(200).json({
         success: true,
-        message: "🎉 Welcome back! Your subscription has been reactivated. Check your inbox!"
+        message: "Welcome back! Your subscription is active again."
       });
     }
 
@@ -114,16 +123,15 @@ export async function subscribe(req, res) {
       ipAddress: typeof ipAddress === 'string' ? ipAddress.split(',')[0].trim() : null
     });
 
-    // Send confirmation welcome email
-    sendWeeklyChallengeWelcomeEmail({
+    queueNewsletterWelcome({
       email: normalizedEmail,
       name: subscriberName,
       unsubscribeToken: subscriber.unsubscribeToken
-    }).catch(err => console.error('⚠️ [Newsletter] Failed to dispatch welcome email:', err.message));
+    });
 
     return res.status(201).json({
       success: true,
-      message: "🎉 You're in! Check your inbox for challenge updates and algorithmic drops."
+      message: "You're subscribed to Future Robins challenge updates."
     });
   } catch (error) {
     console.error('❌ [NewsletterController] Subscription error:', error);
@@ -141,13 +149,13 @@ export async function subscribe(req, res) {
  */
 export async function unsubscribe(req, res) {
   try {
-    const email = req.query.email || req.body.email;
-    const token = req.query.token || req.body.token;
+    const email = req.query?.email || req.body?.email;
+    const token = req.query?.token || req.body?.token;
 
-    if (!email) {
+    if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
       return res.status(400).json({
         success: false,
-        message: 'Email parameter is required.'
+        message: 'Enter a valid email address to unsubscribe.'
       });
     }
 
@@ -166,7 +174,7 @@ export async function unsubscribe(req, res) {
           <html>
             <body style="font-family: sans-serif; text-align: center; padding: 40px; background: #f8fafc;">
               <h2>Subscriber Not Found</h2>
-              <p>The requested email (${normalizedEmail}) was not found or is already unsubscribed.</p>
+              <p>This subscription link is invalid or no longer active.</p>
               <a href="/" style="display:inline-block; margin-top: 16px; padding: 10px 20px; background: #000; color: #fff; text-decoration: none; border-radius: 8px;">Back to Future Robins</a>
             </body>
           </html>
@@ -191,7 +199,7 @@ export async function unsubscribe(req, res) {
           <body style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #f8fafc; color: #1e293b; padding: 40px; text-align: center;">
             <div style="max-width: 480px; margin: 0 auto; background: #fff; border: 2.5px solid #000; border-radius: 16px; box-shadow: 5px 5px 0px #000; padding: 32px;">
               <h2 style="margin-top: 0; font-size: 22px;">You've Been Unsubscribed</h2>
-              <p>You will no longer receive weekly challenge drop notifications for <strong>${normalizedEmail}</strong>.</p>
+              <p>You will no longer receive weekly challenge drop notifications.</p>
               <p style="font-size: 13px; color: #64748b;">Changed your mind? You can re-subscribe at any time in the Future Robins footer.</p>
               <a href="/" style="display:inline-block; margin-top: 16px; padding: 12px 24px; background: #bef264; color: #000; text-decoration: none; font-weight: bold; border: 2px solid #000; border-radius: 10px;">Return to Platform</a>
             </div>
@@ -270,13 +278,13 @@ export async function broadcastChallengeDrop(req, res) {
     }
 
     // Dispatch emails with staggered batching to avoid provider rate spikes
-    let sentCount = 0;
+    const sentEmails = [];
     const batchSize = 10;
     for (let i = 0; i < activeSubscribers.length; i += batchSize) {
       const batch = activeSubscribers.slice(i, i + batchSize);
       await Promise.all(batch.map(async (sub) => {
         try {
-          await sendChallengeDropBroadcastEmail({
+          const delivery = await sendChallengeDropBroadcastEmail({
             email: sub.email,
             name: sub.name,
             challengeTitle,
@@ -285,23 +293,28 @@ export async function broadcastChallengeDrop(req, res) {
             challengeUrl,
             unsubscribeToken: sub.unsubscribeToken
           });
-          sentCount++;
+          if (delivery.status === 'sent') sentEmails.push(sub.email);
         } catch (e) {
-          console.error(`⚠️ Failed to send challenge broadcast to ${sub.email}:`, e.message);
+          console.warn('[Newsletter] A challenge email could not be sent.', e.code || 'MAIL_ERROR');
         }
       }));
     }
 
-    // Update lastNotifiedAt timestamp
-    await NewsletterSubscriber.updateMany(
-      { status: 'active' },
-      { $set: { lastNotifiedAt: new Date() } }
-    );
-
-    return res.status(200).json({
-      success: true,
-      message: `Challenge drop broadcast sent to ${sentCount} subscribers.`,
-      sentCount
+    const sentCount = sentEmails.length;
+    const failedCount = activeSubscribers.length - sentCount;
+    if (sentCount > 0) {
+      await NewsletterSubscriber.updateMany(
+        { email: { $in: sentEmails }, status: 'active' },
+        { $set: { lastNotifiedAt: new Date() } }
+      );
+    }
+    return res.status(sentCount > 0 ? 200 : 502).json({
+      success: sentCount > 0,
+      message: sentCount > 0
+        ? `Email sent to ${sentCount} subscriber(s).${failedCount ? ` Not sent to ${failedCount}.` : ''}`
+        : 'No challenge emails were sent. Check the email service and try again.',
+      sentCount,
+      failedCount
     });
   } catch (error) {
     console.error('❌ [NewsletterController] broadcast error:', error);

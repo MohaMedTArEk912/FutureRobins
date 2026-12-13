@@ -34,6 +34,7 @@ class PwaUpdater {
     };
     private periodicCheckInterval: number | null = null;
     private initialized = false;
+    private deferredReload = false;
 
     public init() {
         if (this.initialized || typeof window === 'undefined') return;
@@ -72,32 +73,31 @@ class PwaUpdater {
             const hadController = Boolean(navigator.serviceWorker.controller);
             let refreshing = false;
 
-            navigator.serviceWorker.addEventListener('controllerchange', () => {
-                if (!hadController || refreshing) return;
-
-                const path = window.location.pathname;
-                const isActiveSession =
-                    path.startsWith('/quiz/') ||
-                    path.startsWith('/game/vs') ||
-                    path.startsWith('/challenge/');
-
-                if (isActiveSession) {
-                    this.setState({ needRefresh: true });
-                    return;
-                }
+            const reloadAfterUpdate = () => {
+                if (refreshing || this.deferReloadDuringSession()) return;
 
                 const key = 'sw_auto_reload_timestamp';
-                const lastReload = sessionStorage.getItem(key);
                 const now = Date.now();
-                if (!lastReload || now - parseInt(lastReload, 10) > 15000) {
-                    refreshing = true;
+                try {
+                    const lastReload = Number(sessionStorage.getItem(key));
+                    if (lastReload && now - lastReload <= 15000) return;
                     sessionStorage.setItem(key, now.toString());
-                    window.location.reload();
+                } catch {
+                    // The in-memory guard still prevents duplicate updates.
                 }
+                refreshing = true;
+                window.location.reload();
+            };
+
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+                if (hadController) reloadAfterUpdate();
             });
 
             this.updateSWFunction = registerSW({
                 immediate: true,
+                // The PWA plugin also reloads on Workbox activation in autoUpdate
+                // mode. Use the same guard rather than letting it bypass a quiz.
+                onNeedReload: reloadAfterUpdate,
                 onNeedRefresh: () => {
                     console.log('[PWA] New update available');
                     this.setState({ needRefresh: true });
@@ -119,6 +119,17 @@ class PwaUpdater {
 
             this.setupChunkErrorRecovery();
         }
+    }
+
+    private deferReloadDuringSession(): boolean {
+        const path = window.location.pathname;
+        const isAuthForm = /^\/(?:login|register|verify-email|forgot-password)\/?$/i.test(path);
+        if (!isAuthForm && !path.startsWith('/quiz/') && !path.startsWith('/game/vs') && !path.startsWith('/challenge/')) {
+            return false;
+        }
+        this.deferredReload = true;
+        this.setState({ needRefresh: true });
+        return true;
     }
 
     private setupUpdateTriggers(registration: ServiceWorkerRegistration) {
@@ -173,7 +184,7 @@ class PwaUpdater {
                 errorMsg.includes('Loading chunk') ||
                 errorMsg.includes('Importing a module script failed');
 
-            if (isChunkLoadError) {
+            if (isChunkLoadError && !this.deferReloadDuringSession()) {
                 console.warn('[PWA] Detected missing chunk module. Refreshing to load latest application assets...');
                 const key = 'chunk_reload_timestamp';
                 const lastReload = sessionStorage.getItem(key);
@@ -265,7 +276,10 @@ class PwaUpdater {
 
     public async updateApp() {
         console.log('[PWA] Updating application and activating latest service worker...');
-        if (this.updateSWFunction) {
+        if (this.deferredReload) {
+            this.deferredReload = false;
+            window.location.reload();
+        } else if (this.updateSWFunction) {
             await this.updateSWFunction(true);
         } else {
             // Fallback hard reload

@@ -2123,11 +2123,11 @@ export const inviteToTournament = async (req, res) => {
         );
 
       const emailResults = await Promise.allSettled(emailTasks);
-      emailedCount = emailResults.filter((r) => r.status === 'fulfilled').length;
+      emailedCount = emailResults.filter((r) => r.status === 'fulfilled' && r.value?.status === 'sent').length;
     }
 
-    const emailSuffix = sendEmail === true && emailedCount > 0
-      ? ` and emailed ${emailedCount}`
+    const emailSuffix = sendEmail === true
+      ? (emailedCount > 0 ? ` and emailed ${emailedCount}` : ' in-app; no emails were sent')
       : '';
 
     res.json({
