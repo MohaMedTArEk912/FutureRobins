@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw, Sparkles, X, ArrowUpCircle } from 'lucide-react';
-import { pwaUpdater, type PwaUpdateState } from '../lib/pwaUpdater';
+import { isPwaSessionRoute, pwaUpdater, type PwaUpdateState } from '../lib/pwaUpdater';
 import { useLocation } from 'react-router-dom';
 
 interface PwaUpdatePromptProps {
@@ -19,9 +19,6 @@ const PwaUpdatePrompt: React.FC<PwaUpdatePromptProps> = ({ inline = false }) => 
         return () => unsubscribe();
     }, []);
 
-    // If currently taking a live quiz or VS match, avoid intrusive popups to prevent distraction
-    const isInsideQuiz = location.pathname.startsWith('/quiz/') || location.pathname.startsWith('/game/vs');
-
     const handleUpdate = async () => {
         try {
             setIsUpdating(true);
@@ -29,7 +26,6 @@ const PwaUpdatePrompt: React.FC<PwaUpdatePromptProps> = ({ inline = false }) => 
         } catch (err) {
             console.error('Update failed:', err);
             setIsUpdating(false);
-            window.location.reload();
         }
     };
 
@@ -37,7 +33,7 @@ const PwaUpdatePrompt: React.FC<PwaUpdatePromptProps> = ({ inline = false }) => 
         pwaUpdater.dismissRefresh();
     };
 
-    if (!pwaState.needRefresh || isInsideQuiz) {
+    if (!pwaState.needRefresh || isPwaSessionRoute(location.pathname)) {
         return null;
     }
 
