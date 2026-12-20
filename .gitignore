@@ -50,3 +50,4 @@ public\quizzes
 .env.corrupt
 scripts/
 uploads/
+backups/
