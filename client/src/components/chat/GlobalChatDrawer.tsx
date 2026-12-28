@@ -203,7 +203,7 @@ export const GlobalChatDrawer: React.FC = () => {
     const isLeader = clan?.leaderId === currentUser.userId;
 
     const renderInputBar = (placeholderText: string) => (
-        <div className={`p-2.5 sm:p-3 border-t shrink-0 ${
+        <div className={`px-2.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-3 border-t shrink-0 ${
             isBento ? 'bg-neutral-50 border-t-2 border-black' : 'bg-[#141210] border-[#2e2924]'
         }`}>
             <div className={`w-full ${isFullscreen ? 'max-w-4xl mx-auto' : ''}`}>
@@ -556,11 +556,11 @@ export const GlobalChatDrawer: React.FC = () => {
                 isFullscreen ? '' : 'animate-in slide-in-from-right duration-300'
             } ${
                 isBento
-                    ? 'bg-white text-black' + (isFullscreen ? '' : ' border-l-[3px] border-black')
-                    : 'bg-[#0e0d0b] text-[#f5f3ec]' + (isFullscreen ? '' : ' border-l border-[#2e2924]')
+                    ? 'bg-white text-black' + (isFullscreen ? '' : ' sm:border-l-[3px] border-black')
+                    : 'bg-[#0e0d0b] text-[#f5f3ec]' + (isFullscreen ? '' : ' sm:border-l border-[#2e2924]')
             }`}>
                 {/* Header */}
-                <div className={`p-3 sm:p-4 border-b flex flex-col gap-2.5 sm:gap-3 shrink-0 ${
+                <div className={`px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] sm:p-4 border-b flex flex-col gap-2.5 sm:gap-3 shrink-0 ${
                     isBento
                         ? 'bg-[#fde047] border-b-[2.5px] border-black text-black'
                         : 'bg-[#141210] border-[#2e2924] text-[#f5f3ec]'

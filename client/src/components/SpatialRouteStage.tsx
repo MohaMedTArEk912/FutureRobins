@@ -96,7 +96,9 @@ function getSpatialContentBlocks(layerEl: HTMLElement): HTMLElement[] {
  */
 const SAMPLE_STEPS = 48;
 const BASE_HORIZONTAL_MS = 880;
+const PWA_MOBILE_HORIZONTAL_MS = 360;
 const VERTICAL_MS = 780;
+const PWA_MOBILE_VERTICAL_MS = 340;
 
 function clamp01(v: number): number {
     return v <= 0 ? 0 : v >= 1 ? 1 : v;
@@ -119,12 +121,12 @@ function spatialEase(u: number): number {
     return smootherstep(warped);
 }
 
-function buildHorizontalExitKeyframes(dir: 1 | -1): Keyframe[] {
+function buildHorizontalExitKeyframes(dir: 1 | -1, travelPct = 68): Keyframe[] {
     const frames: Keyframe[] = [];
     for (let i = 0; i <= SAMPLE_STEPS; i++) {
         const u = i / SAMPLE_STEPS;
         const move = spatialEase(u);
-        const txPct = -dir * 68 * move;
+        const txPct = -dir * travelPct * move;
         const fade = smootherstep(clamp01((u - 0.12) / 0.70));
         const opacity = 1 - fade;
         frames.push({
@@ -136,12 +138,12 @@ function buildHorizontalExitKeyframes(dir: 1 | -1): Keyframe[] {
     return frames;
 }
 
-function buildHorizontalEnterKeyframes(dir: 1 | -1): Keyframe[] {
+function buildHorizontalEnterKeyframes(dir: 1 | -1, travelPct = 68): Keyframe[] {
     const frames: Keyframe[] = [];
     for (let i = 0; i <= SAMPLE_STEPS; i++) {
         const u = i / SAMPLE_STEPS;
         const move = spatialEase(u);
-        const txPct = dir * 68 * (1 - move);
+        const txPct = dir * travelPct * (1 - move);
         const opacity = smootherstep(clamp01((u - 0.06) / 0.44));
         frames.push({
             offset: u,
@@ -280,7 +282,13 @@ export const SpatialRouteStage: React.FC<SpatialRouteStageProps> = ({
         const visualDir: 1 | -1 = footerUp
             ? -1
             : effectiveAxis === 'x' && isArabic ? (logicalDir === 1 ? -1 : 1) : logicalDir;
-        const durationMs = Math.min(1060, BASE_HORIZONTAL_MS + Math.min(3, Math.max(0, hopDistance - 1)) * 60);
+        const isMobilePwa =
+            typeof window !== 'undefined' &&
+            window.innerWidth < 1024 &&
+            document.documentElement.classList.contains('pwa-standalone');
+        const durationMs = isMobilePwa
+            ? Math.min(440, PWA_MOBILE_HORIZONTAL_MS + Math.min(2, Math.max(0, hopDistance - 1)) * 35)
+            : Math.min(1060, BASE_HORIZONTAL_MS + Math.min(3, Math.max(0, hopDistance - 1)) * 60);
         const capturedScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
 
         setState((prev) => {
@@ -372,10 +380,16 @@ export const SpatialRouteStage: React.FC<SpatialRouteStageProps> = ({
         }
 
         // Footer drop: current page is pushed down off-screen while the next page falls in from the top
+        const isMobilePwa =
+            typeof window !== 'undefined' &&
+            window.innerWidth < 1024 &&
+            document.documentElement.classList.contains('pwa-standalone');
+        const effectiveVerticalMs = isMobilePwa ? PWA_MOBILE_VERTICAL_MS : VERTICAL_MS;
+        const hTravelPct = isMobilePwa ? 38 : 68;
         const isDrop = metaAxis === 'y' && dir === -1 && axis === 'x';
-        const vTravel = isDrop ? Math.round(window.innerHeight * 0.85) : 68;
+        const vTravel = isDrop ? Math.round(window.innerHeight * 0.85) : (isMobilePwa ? 40 : 68);
         const runningAnimations: Animation[] = [];
-        let maxEndMs = metaAxis === 'x' ? dur : VERTICAL_MS;
+        let maxEndMs = metaAxis === 'x' ? dur : effectiveVerticalMs;
 
         const stageAnimation = (anim: Animation, endMs: number) => {
             // Hold synchronously at keyframe 0 while browser finishes mount layout & GPU upload
@@ -389,7 +403,7 @@ export const SpatialRouteStage: React.FC<SpatialRouteStageProps> = ({
             // 1. Outgoing Page Plane: smooth depth pull + continuous sweep in -dir
             if (exitEl) {
                 stageAnimation(
-                    exitEl.animate(buildHorizontalExitKeyframes(dir), {
+                    exitEl.animate(buildHorizontalExitKeyframes(dir, hTravelPct), {
                         duration: dur,
                         easing: 'linear',
                         fill: 'both'
@@ -399,9 +413,9 @@ export const SpatialRouteStage: React.FC<SpatialRouteStageProps> = ({
 
                 // Outgoing page sections trail with progressive physical inertia
                 const exitBlocks = getSpatialContentBlocks(exitEl);
-                const maxExit = Math.min(4, exitBlocks.length);
+                const maxExit = Math.min(isMobilePwa ? 3 : 4, exitBlocks.length);
                 for (let i = 0; i < maxExit; i++) {
-                    const pullPx = dir * -(24 + i * 16);
+                    const pullPx = dir * -(isMobilePwa ? (12 + i * 8) : (24 + i * 16));
                     stageAnimation(
                         exitBlocks[i].animate(buildBlockInertiaKeyframes(0, pullPx, 'x'), {
                             duration: dur,
@@ -416,7 +430,7 @@ export const SpatialRouteStage: React.FC<SpatialRouteStageProps> = ({
             // 2. Incoming Page Plane: glides smoothly from +dir with long C2 deceleration
             if (enterEl) {
                 stageAnimation(
-                    enterEl.animate(buildHorizontalEnterKeyframes(dir), {
+                    enterEl.animate(buildHorizontalEnterKeyframes(dir, hTravelPct), {
                         duration: dur,
                         easing: 'linear',
                         fill: 'backwards'
@@ -426,11 +440,11 @@ export const SpatialRouteStage: React.FC<SpatialRouteStageProps> = ({
 
                 // Incoming page cards settle with cascading physical mass inertia
                 const enterBlocks = getSpatialContentBlocks(enterEl);
-                const maxEnter = Math.min(5, enterBlocks.length);
+                const maxEnter = Math.min(isMobilePwa ? 3 : 5, enterBlocks.length);
                 for (let i = 0; i < maxEnter; i++) {
-                    const trailPx = dir * (28 + i * 20);
-                    const blockDelay = i * 18;
-                    const blockDur = dur + 30 + i * 18;
+                    const trailPx = dir * (isMobilePwa ? (14 + i * 10) : (28 + i * 20));
+                    const blockDelay = i * (isMobilePwa ? 10 : 18);
+                    const blockDur = dur + (isMobilePwa ? (16 + i * 10) : (30 + i * 18));
                     stageAnimation(
                         enterBlocks[i].animate(buildBlockInertiaKeyframes(trailPx, 0, 'x'), {
                             duration: blockDur,
@@ -443,33 +457,33 @@ export const SpatialRouteStage: React.FC<SpatialRouteStageProps> = ({
                 }
             }
         } else {
-            // Vertical teacher workspace transition (780ms C2-smooth glide + card inertia)
+            // Vertical teacher workspace transition
             if (exitEl) {
                 stageAnimation(
                     exitEl.animate(buildVerticalExitKeyframes(dir, vTravel), {
-                        duration: VERTICAL_MS,
+                        duration: effectiveVerticalMs,
                         easing: 'linear',
                         fill: 'both'
                     }),
-                    VERTICAL_MS
+                    effectiveVerticalMs
                 );
             }
             if (enterEl) {
                 stageAnimation(
                     enterEl.animate(buildVerticalEnterKeyframes(dir, vTravel), {
-                        duration: VERTICAL_MS,
+                        duration: effectiveVerticalMs,
                         easing: 'linear',
                         fill: 'backwards'
                     }),
-                    VERTICAL_MS
+                    effectiveVerticalMs
                 );
 
                 const enterBlocks = getSpatialContentBlocks(enterEl);
-                const maxEnter = Math.min(4, enterBlocks.length);
+                const maxEnter = Math.min(isMobilePwa ? 3 : 4, enterBlocks.length);
                 for (let i = 0; i < maxEnter; i++) {
-                    const trailPx = dir * (18 + i * 12);
-                    const blockDelay = i * 16;
-                    const blockDur = VERTICAL_MS + 24 + i * 16;
+                    const trailPx = dir * (isMobilePwa ? (10 + i * 8) : (18 + i * 12));
+                    const blockDelay = i * (isMobilePwa ? 10 : 16);
+                    const blockDur = effectiveVerticalMs + (isMobilePwa ? (14 + i * 8) : (24 + i * 16));
                     stageAnimation(
                         enterBlocks[i].animate(buildBlockInertiaKeyframes(trailPx, 0, 'y'), {
                             duration: blockDur,

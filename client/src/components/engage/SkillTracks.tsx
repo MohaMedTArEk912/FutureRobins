@@ -353,14 +353,14 @@ const SkillTracks: React.FC<SkillTracksProps> = ({ user, onUserUpdate }) => {
 
       {/* Chronicle Track Selector Carousel */}
       <div>
-        <div className="flex items-center justify-between mb-3 px-1">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-3 mb-3 px-1">
           <h3 className={`text-xs font-black uppercase tracking-wider flex items-center gap-2 ${
             isBento ? 'text-black font-mono' : 'text-slate-700 dark:text-slate-300'
           }`}>
-            <BookOpen className="w-4 h-4 text-indigo-500" />
+            <BookOpen className="w-4 h-4 text-indigo-500 shrink-0" />
             Select Chronicle Saga ({filteredTracks.length})
           </h3>
-          <span className="text-[11px] text-slate-400 font-semibold">
+          <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
             Choose a path to journey through
           </span>
         </div>

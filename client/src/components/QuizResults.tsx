@@ -291,18 +291,18 @@ const QuizResults: React.FC<QuizResultsProps> = ({ result, quiz, user, onBackToQ
     };
 
     return (
-        <div className="min-h-screen lg:h-screen lg:max-h-screen overflow-y-auto lg:overflow-hidden bg-slate-100/90 dark:bg-[#0a0908] p-2 sm:p-3 lg:p-4 text-slate-900 dark:text-slate-100 selection:bg-indigo-500/25 relative flex flex-col justify-start lg:justify-center font-sans">
+        <div className="min-h-dvh lg:h-dvh lg:max-h-dvh overflow-y-auto lg:overflow-hidden bg-slate-100/90 dark:bg-[#0a0908] p-0 sm:p-3 lg:p-4 text-slate-900 dark:text-slate-100 selection:bg-indigo-500/25 relative flex flex-col justify-start lg:justify-center font-sans">
             {/* Ambient Background */}
             <AmbientBackground />
 
-            {/* --- ELEVATED RESULTS CARD BOARD (Responsive: full scroll on mobile, zero-scroll desktop view) --- */}
-            <div className={`w-full max-w-7xl 2xl:max-w-[1536px] mx-auto rounded-2xl sm:rounded-3xl overflow-hidden flex flex-col relative z-10 transition-all min-h-0 lg:h-full lg:max-h-[calc(100vh-2rem)] ${
+            {/* --- ELEVATED RESULTS CARD BOARD (Edge-to-edge on mobile, crisp Bento/Noir card on sm+) --- */}
+            <div className={`w-full max-w-7xl 2xl:max-w-[1536px] mx-auto flex-1 sm:flex-none rounded-none sm:rounded-3xl overflow-hidden flex flex-col relative z-10 transition-all min-h-0 lg:h-full lg:max-h-[calc(100dvh-2rem)] ${
                 isBento
-                    ? 'border-[3px] border-black bg-white dark:bg-[#0a0908] shadow-[8px_8px_0px_#000] dark:shadow-[8px_8px_0px_rgba(255,255,255,0.08)]'
-                    : 'border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#141210] shadow-xl dark:shadow-2xl'
+                    ? 'border-0 sm:border-[3px] border-black bg-white dark:bg-[#0a0908] sm:shadow-[8px_8px_0px_#000] dark:sm:shadow-[8px_8px_0px_rgba(255,255,255,0.08)]'
+                    : 'border-0 sm:border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#141210] sm:shadow-xl dark:sm:shadow-2xl'
             }`}>
                 {/* Header inside Card */}
-                <header className={`flex-none h-12 sm:h-14 flex items-center justify-between px-3 sm:px-6 z-20 transition-all ${
+                <header className={`sticky top-0 flex-none min-h-12 sm:min-h-14 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-2 sm:py-0 flex items-center justify-between px-3 sm:px-6 z-20 transition-all ${
                     isBento
                         ? 'bg-white dark:bg-[#141210] border-b-2 border-black dark:border-white/20'
                         : 'glass-panel border-b border-slate-200/80 dark:border-white/10'
@@ -348,7 +348,7 @@ const QuizResults: React.FC<QuizResultsProps> = ({ result, quiz, user, onBackToQ
                 </header>
 
                 {/* HORIZONTAL SPLIT LAYOUT */}
-                <div className="flex-1 flex flex-col lg:flex-row w-full min-h-0 overflow-y-auto lg:overflow-hidden">
+                <div className="flex-1 flex flex-col lg:flex-row w-full min-h-0 overflow-y-auto lg:overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom,0px))] lg:pb-0">
                     
                     {/* LEFT SIDE: Big Score Gauge Hero (Compact & Centered) */}
                     {!isManualReviewPending && <div className={`w-full lg:w-[38%] xl:w-[36%] flex-none flex flex-col items-center justify-center p-4 sm:p-5 lg:p-5 shrink-0 ${

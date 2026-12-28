@@ -391,7 +391,7 @@ export const BuddyChatPanel: React.FC<{ isFullscreen?: boolean }> = ({ isFullscr
 
             {/* Input Bar */}
             <div
-                className={`p-2.5 sm:p-3 border-t shrink-0 ${
+                className={`px-2.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-3 border-t shrink-0 ${
                     isBento ? 'bg-neutral-50 border-t-2 border-black' : 'bg-[#141210] border-[#2e2924]'
                 }`}
             >

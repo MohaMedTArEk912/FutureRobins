@@ -363,7 +363,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             </div>
 
             {/* Input Area */}
-            <div className="p-2.5 sm:p-3 bg-white dark:bg-[#1c1917] border-t border-gray-200 dark:border-[#f5f3ec]/16 shrink-0">
+            <div className="px-2.5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-3 bg-white dark:bg-[#1c1917] border-t border-gray-200 dark:border-[#f5f3ec]/16 shrink-0">
                 <div className={`flex items-end gap-1.5 sm:gap-2 w-full ${isFullscreen ? 'max-w-4xl mx-auto' : ''}`}>
                     {inputActions}
 

@@ -25,9 +25,9 @@ export const AmbientBackground: React.FC = React.memo(() => {
             aria-hidden="true"
         >
             {isBento ? (
-                /* Bento Mode: Solid floating geometric shapes (hidden on mobile PWA for clean edge-to-edge app canvas) */
+                /* Bento Mode: Solid floating geometric shapes (subtle on mobile PWA to preserve hybrid brand feel) */
                 pauseBentoShapes ? null : (
-                <div className={isPwaStandalone ? 'hidden md:block' : undefined}>
+                <div className={isPwaStandalone ? 'opacity-45 md:opacity-100' : undefined}>
                     {/* Top-left cluster */}
                     <div className="absolute top-[6%] left-[4%] w-10 h-10 bg-[#fde047] border-[2.5px] border-black rounded-xl shadow-[3px_3px_0px_#000] rotate-12 animate-[float_6s_ease-in-out_infinite]" />
                     <div className="absolute top-[14%] left-[8%] w-4 h-4 bg-black rounded-full" />

@@ -387,11 +387,11 @@ html.pwa-standalone .pwa-bottom-nav {
 
 /* Guaranteed bottom clearance above fixed BottomNav + home indicator in PWA mode */
 .pwa-bottom-clearance {
-  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
 }
 @media (min-width: 1280px) {
   .pwa-bottom-clearance {
-    padding-bottom: 2.5rem;
+    padding-bottom: 2rem;
   }
 }
 
@@ -400,24 +400,9 @@ html.pwa-standalone .noir-footer {
   display: none !important;
 }
 
-/* Mobile PWA Native Edge-to-Edge App Canvas (eliminates "box inside a box inside a dotted web page") */
+/* Mobile PWA Hybrid App Surface: keeps signature Bento/Noir background while flattening oversized box-in-box wrappers */
 @media (max-width: 767px) {
-  html.pwa-standalone.bento,
-  html.pwa-standalone[data-theme="bento"],
-  html.pwa-standalone.bento body,
-  html.pwa-standalone[data-theme="bento"] body {
-    background-color: #ffffff !important;
-    background-image: none !important;
-  }
-
-  html.pwa-standalone.dark,
-  html.pwa-standalone[data-theme="dark"],
-  html.pwa-standalone.dark body,
-  html.pwa-standalone[data-theme="dark"] body {
-    background-color: #0a0908 !important;
-  }
-
-  /* Flatten oversized outer page-wrapper cards into full-bleed native app sections (never affect dialogs/modals) */
+  /* Flatten oversized outer page-wrapper cards into clean full-bleed sections (never affect dialogs/modals) */
   html.pwa-standalone main :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
     margin-left: -1rem;
     margin-right: -1rem;
@@ -433,11 +418,11 @@ html.pwa-standalone .noir-footer {
   }
 
   html.pwa-standalone.bento main :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
-    background-color: #ffffff !important;
+    background-color: rgba(255, 255, 255, 0.92) !important;
   }
 
   html.pwa-standalone.dark main :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
-    background-color: transparent !important;
+    background-color: rgba(20, 18, 16, 0.85) !important;
   }
 }
 

@@ -25,8 +25,8 @@ const PageLayout: React.FC<PageLayoutProps> = ({ children, title, showBack, onBa
 
     if (inPersistentShell) {
         return (
-            <main className={`flex-1 min-h-[calc(100dvh-64px)] relative z-10 w-full ${
-                isPwaStandalone ? 'pwa-bottom-clearance' : 'pb-16 xl:pb-0'
+            <main className={`flex-1 relative z-10 w-full ${
+                isPwaStandalone ? 'pb-2 xl:pb-0' : 'min-h-[calc(100dvh-64px)] pb-16 xl:pb-0'
             }`}>
                 {children}
             </main>

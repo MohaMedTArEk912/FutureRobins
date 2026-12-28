@@ -1920,7 +1920,7 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
             }`}>
                 {/* --- TOP BAR (Inside Card Header) --- */}
                 {!embedded && (
-                    <header className={`sticky top-0 flex-none h-13 sm:h-16 landscape:h-12 lg:landscape:h-16 flex items-center justify-between gap-2 px-3 sm:px-6 z-30 ${
+                    <header className={`sticky top-0 flex-none min-h-13 sm:min-h-16 landscape:min-h-12 lg:landscape:min-h-16 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-2 sm:py-0 flex items-center justify-between gap-2 px-3 sm:px-6 z-30 ${
                         isBento
                             ? 'bg-white border-b-[2.5px] border-black'
                             : 'bg-[#141210] border-b border-[#2e2924]'
