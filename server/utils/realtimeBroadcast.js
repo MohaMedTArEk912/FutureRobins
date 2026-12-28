@@ -11,27 +11,44 @@ import { runInBackground } from './vercelUtils.js';
 const BROADCAST_TIMEOUT_MS = 5000;
 
 function getSupabaseBroadcastConfig() {
-  const rawUrl =
-    process.env.SUPABASE_URL ||
-    process.env.VITE_SUPABASE_URL ||
-    process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    '';
-  const apiKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SECRET_KEY ||
-    process.env.SUPABASE_ANON_KEY ||
-    process.env.VITE_SUPABASE_ANON_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    '';
+  // Always prefer the same Supabase project bundled into the Vite client so
+  // server broadcasts and browser WebSocket subscribers never split across projects.
+  const candidates = [
+    {
+      url: process.env.VITE_SUPABASE_URL,
+      key:
+        process.env.SUPASUPA_SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.VITE_SUPABASE_ANON_KEY ||
+        process.env.SUPASUPA_SUPABASE_ANON_KEY ||
+        process.env.NEXT_PUBLIC_SUPASUPA_SUPABASE_ANON_KEY
+    },
+    {
+      url: process.env.SUPASUPA_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPASUPA_SUPABASE_URL,
+      key:
+        process.env.SUPASUPA_SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.SUPASUPA_SUPABASE_SECRET_KEY ||
+        process.env.SUPASUPA_SUPABASE_ANON_KEY ||
+        process.env.NEXT_PUBLIC_SUPASUPA_SUPABASE_ANON_KEY
+    },
+    {
+      url: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL,
+      key:
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.SUPABASE_SECRET_KEY ||
+        process.env.SUPABASE_ANON_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    }
+  ];
 
-  const url = rawUrl.trim().replace(/\/+$/, '');
-  const key = apiKey.trim();
-
-  if (!url || !key || !url.startsWith('http')) {
-    return null;
+  for (const candidate of candidates) {
+    const url = (candidate.url || '').trim().replace(/\/+$/, '');
+    const key = (candidate.key || '').trim();
+    if (url && key && url.startsWith('http')) {
+      return { url, key };
+    }
   }
 
-  return { url, key };
+  return null;
 }
 
 export function isServerRealtimeConfigured() {
