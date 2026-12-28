@@ -19,6 +19,8 @@ import { AmbientBackground } from '../components/AmbientBackground';
 import SpatialRouteStage from '../components/SpatialRouteStage';
 import InstallPWA from '../components/InstallPWA';
 import PwaUpdatePrompt from '../components/PwaUpdatePrompt';
+import PwaOfflineBanner from '../components/PwaOfflineBanner';
+import { usePwaStandalone } from '../hooks/usePwaStandalone';
 import { GlobalChatDrawer } from '../components/chat/GlobalChatDrawer';
 import { RoamingStudyBuddy } from '../components/buddy/RoamingStudyBuddy';
 import { NavbarCustomizerModal } from '../components/nav/NavbarCustomizerModal';
@@ -39,6 +41,7 @@ const AppShellFrame: React.FC<{
     const { theme, isBento } = useTheme();
     const { tx } = useLanguage();
     const { phase, isChromeHidden } = useSecretGame();
+    const { isPwaStandalone } = usePwaStandalone();
     const isSecretTransitioning = phase !== 'idle';
     // CRITICAL: Never apply `transform` (`scale-*`/`translate-*`) or `will-change: transform` while idle!
     // Either property turns this page-height wrapper into a CSS containing block for `position: fixed`
@@ -75,7 +78,7 @@ const AppShellFrame: React.FC<{
     }
 
     // Standard Student / Guest / Admin Browsing Shell:
-    // Keeps AmbientBackground (live snake), Navbar (gliding pill), Footer, and BottomNav mounted
+    // Keeps AmbientBackground (live snake), Navbar (gliding pill), Footer (web only), and BottomNav mounted
     // while SpatialRouteStage grabs & swaps pages cleanly in navbar link order.
     if (!isQuizOrGame && !isStandaloneViewport) {
         const handleLogout = () => {
@@ -85,7 +88,7 @@ const AppShellFrame: React.FC<{
 
         return (
             <PersistentShellProvider inPersistentShell={true}>
-                <div className={`min-h-dvh flex flex-col justify-between transition-colors duration-200 relative selection:bg-indigo-500/25 dark:selection:bg-[#bef264]/28 ${
+                <div className={`min-h-dvh flex flex-col ${isPwaStandalone ? '' : 'justify-between'} transition-colors duration-200 relative selection:bg-indigo-500/25 dark:selection:bg-[#bef264]/28 ${
                     isBento
                         ? 'bg-transparent text-black'
                         : 'bg-[#0a0908] text-[#f5f3ec]'
@@ -93,7 +96,7 @@ const AppShellFrame: React.FC<{
                     <AmbientBackground />
                     <div
                         aria-hidden={isChromeHidden || undefined}
-                        className={`flex-1 flex flex-col justify-between ${chromeTransitionClass}`}
+                        className={`flex-1 flex flex-col ${isPwaStandalone ? '' : 'justify-between'} ${chromeTransitionClass}`}
                     >
                         <Navbar
                             user={currentUser}
@@ -102,8 +105,11 @@ const AppShellFrame: React.FC<{
                             onLogout={handleLogout}
                             showActions={true}
                         />
-                        <SpatialRouteStage axis="x" className="relative z-10 flex flex-col" />
-                        <Footer />
+                        <SpatialRouteStage
+                            axis="x"
+                            className={`relative z-10 flex flex-col ${isPwaStandalone ? 'flex-1 pb-24 pb-safe xl:pb-8' : ''}`}
+                        />
+                        {!isPwaStandalone && <Footer />}
                         <BottomNav />
                     </div>
                 </div>
@@ -348,6 +354,7 @@ const MainLayout: React.FC = () => {
                 isQuizOrGame={isQuizOrGame}
                 isStandaloneViewport={isStandaloneViewport}
             />
+            <PwaOfflineBanner />
             {/* Unified Bottom Floating Notification Stack (prevents PWA banners from stacking/overlapping) */}
             <div className={`fixed bottom-20 xl:bottom-6 start-3 end-3 sm:start-auto sm:end-6 z-[80] flex flex-col gap-2.5 sm:items-end pointer-events-none pb-safe transition-opacity duration-300 ${isChromeHidden ? 'opacity-0' : 'opacity-100'}`}>
                 <PwaUpdatePrompt inline />

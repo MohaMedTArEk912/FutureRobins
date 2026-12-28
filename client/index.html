@@ -30,7 +30,7 @@
       rel="stylesheet"
     />
 
-    <!-- Pre-paint Theme Sync (prevents flash before React mounts) -->
+    <!-- Pre-paint Theme & PWA Mode Sync (prevents flash before React mounts) -->
     <script>
       (function () {
         try {
@@ -48,6 +48,30 @@
           } else {
             root.classList.add('dark');
           }
+
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) {
+            themeMeta.setAttribute('content', theme === 'bento' ? '#ffffff' : '#0a0908');
+          }
+
+          var isWco = !!(window.matchMedia && window.matchMedia('(display-mode: window-controls-overlay)').matches);
+          var isStandalone =
+            isWco ||
+            !!(window.matchMedia && (
+              window.matchMedia('(display-mode: standalone)').matches ||
+              window.matchMedia('(display-mode: fullscreen)').matches
+            )) ||
+            window.navigator.standalone === true ||
+            (document.referrer && document.referrer.indexOf('android-app://') === 0);
+
+          if (isStandalone) {
+            root.classList.add('pwa-standalone');
+            root.setAttribute('data-pwa', 'standalone');
+          }
+          if (isWco) {
+            root.classList.add('pwa-wco');
+            root.setAttribute('data-pwa-wco', 'true');
+          }
         } catch (e) {}
       })();
     </script>
@@ -60,10 +84,48 @@
         inset: 0;
         background-color: #0a0908;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
+        gap: 18px;
         z-index: 9999;
         transition: opacity 0.25s ease-out;
+      }
+
+      .pwa-splash-brand {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      html.pwa-standalone .pwa-splash-brand {
+        display: flex;
+      }
+
+      .pwa-splash-icon {
+        width: 72px;
+        height: 72px;
+        border-radius: 20px;
+        object-fit: cover;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      }
+
+      html.bento .pwa-splash-icon {
+        border: 3px solid #000000;
+        box-shadow: 4px 4px 0px #000000;
+      }
+
+      .pwa-splash-title {
+        font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #f5f3ec;
+      }
+
+      html.bento .pwa-splash-title {
+        color: #000000;
       }
 
       html.dark #loading-screen,
@@ -138,6 +200,10 @@
   <body>
     <!-- Loading Screen -->
     <div id="loading-screen" role="status" aria-label="Loading">
+      <div class="pwa-splash-brand">
+        <img class="pwa-splash-icon" src="/pwa-192x192.png" alt="Future Robins" width="72" height="72" />
+        <span class="pwa-splash-title">Future Robins</span>
+      </div>
       <div class="spinner"></div>
     </div>
 

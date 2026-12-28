@@ -57,6 +57,11 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
             root.classList.remove('bento');
             root.classList.add('dark');
         }
+
+        const themeMeta = document.querySelector('meta[name="theme-color"]');
+        if (themeMeta) {
+            themeMeta.setAttribute('content', theme === 'bento' ? '#ffffff' : '#0a0908');
+        }
     }, [theme]);
 
     const setTheme = (nextTheme: AppTheme) => {

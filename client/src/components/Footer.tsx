@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { api } from '../lib/api';
 import Modal from './common/Modal';
+import { usePwaStandalone } from '../hooks/usePwaStandalone';
 
 const Footer: React.FC = () => {
     const navigate = useNavigate();
@@ -28,6 +29,7 @@ const Footer: React.FC = () => {
     const { showNotification } = useNotification();
     const { currentUser } = useAuth();
     const { tx } = useLanguage();
+    const { isPwaStandalone } = usePwaStandalone();
 
     const [emailInput, setEmailInput] = useState('');
     const [isSubscribing, setIsSubscribing] = useState(false);
@@ -61,6 +63,7 @@ const Footer: React.FC = () => {
 
     // Check Weekly Challenges newsletter subscription status tied to the current authenticated user
     useEffect(() => {
+        if (isPwaStandalone) return;
         let isMounted = true;
 
         const checkSubscription = async () => {
@@ -143,7 +146,7 @@ const Footer: React.FC = () => {
         return () => {
             isMounted = false;
         };
-    }, [currentUser?.email, currentUser?.userId]);
+    }, [currentUser?.email, currentUser?.userId, isPwaStandalone]);
 
     /**
      * Smoothly navigates to target path and scrolls the viewport to the top of the section/page.
@@ -301,7 +304,7 @@ const Footer: React.FC = () => {
         }
     };
 
-    if (currentUser?.role === 'teacher') {
+    if (currentUser?.role === 'teacher' || isPwaStandalone) {
         return null;
     }
 

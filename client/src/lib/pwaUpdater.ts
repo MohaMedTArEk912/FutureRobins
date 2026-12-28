@@ -44,7 +44,10 @@ class PwaUpdater {
 
         const isStandalone =
             window.matchMedia('(display-mode: standalone)').matches ||
-            (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+            window.matchMedia('(display-mode: window-controls-overlay)').matches ||
+            window.matchMedia('(display-mode: fullscreen)').matches ||
+            (window.navigator as unknown as { standalone?: boolean }).standalone === true ||
+            document.referrer.startsWith('android-app://');
         const ua = window.navigator.userAgent.toLowerCase();
         const isIPadOS =
             window.navigator.platform === 'MacIntel' &&

@@ -7,11 +7,13 @@ import Footer from '../components/Footer';
 import { AmbientBackground } from '../components/AmbientBackground';
 import { useTheme } from '../context/ThemeContext';
 import { usePersistentShell } from '../context/PersistentShellContext';
+import { usePwaStandalone } from '../hooks/usePwaStandalone';
 
 const ClassPage: React.FC = () => {
     const { currentUser, refreshUser, logout, isLoading } = useAuth();
     const { isBento } = useTheme();
     const { inPersistentShell } = usePersistentShell();
+    const { isPwaStandalone } = usePwaStandalone();
     const navigate = useNavigate();
 
     if (isLoading || !currentUser) {
@@ -27,14 +29,16 @@ const ClassPage: React.FC = () => {
 
     if (inPersistentShell) {
         return (
-            <main className="flex-1 relative w-full max-w-7xl mx-auto px-3 sm:px-6 pt-5 sm:pt-8 md:pt-12 pb-16 xl:pb-12">
+            <main className={`flex-1 relative w-full max-w-7xl mx-auto px-3 sm:px-6 pt-5 sm:pt-8 md:pt-12 ${
+                isPwaStandalone ? 'pb-24 pb-safe xl:pb-12' : 'pb-16 xl:pb-12'
+            }`}>
                 <ClassHub user={currentUser} onUpdateUser={refreshUser} />
             </main>
         );
     }
 
     return (
-        <div className={`min-h-dvh flex flex-col justify-between ${isBento ? 'bg-transparent text-black' : 'bg-slate-50 dark:bg-[#0a0908] text-gray-900 dark:text-white'} selection:bg-sky-500/30`}>
+        <div className={`min-h-dvh flex flex-col ${isPwaStandalone ? '' : 'justify-between'} ${isBento ? 'bg-transparent text-black' : 'bg-slate-50 dark:bg-[#0a0908] text-gray-900 dark:text-white'} selection:bg-sky-500/30`}>
             {!isBento && <AmbientBackground />}
             <Navbar
                 user={currentUser}
@@ -46,7 +50,7 @@ const ClassPage: React.FC = () => {
             <main className="flex-1 relative w-full max-w-7xl mx-auto px-3 sm:px-6 pt-5 sm:pt-8 md:pt-12 pb-24 xl:pb-12">
                 <ClassHub user={currentUser} onUpdateUser={refreshUser} />
             </main>
-            <Footer />
+            {!isPwaStandalone && <Footer />}
         </div>
     );
 };

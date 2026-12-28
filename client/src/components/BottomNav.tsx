@@ -45,14 +45,29 @@ export const BottomNav: React.FC = () => {
             }
     ];
 
+    const handleTabClick = (path: string, active: boolean) => {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            try {
+                navigator.vibrate(8);
+            } catch {
+                // Ignore vibration restrictions
+            }
+        }
+        if (active) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+        }
+        navigate(path);
+    };
+
     return (
         <nav
             data-snake-wall="bottom"
             aria-label={tx('Mobile Bottom Navigation', 'شريط التنقل السفلي')}
-            className={`fixed bottom-0 left-0 right-0 z-40 xl:hidden pb-safe border-t transition-colors ${
+            className={`pwa-bottom-nav fixed bottom-0 left-0 right-0 z-40 xl:hidden pb-safe border-t select-none transition-colors ${
                 isBento
                     ? 'bg-white border-t-2 border-black shadow-[0_-2px_0px_#000]'
-                    : 'bg-white/90 dark:bg-[#11100e] backdrop-blur-xl dark:backdrop-blur-none border-slate-200/80 dark:border-[#2b2722] shadow-lg'
+                    : 'bg-white/95 dark:bg-[#11100e]/95 backdrop-blur-xl border-slate-200/80 dark:border-[#2b2722] shadow-lg'
             }`}
         >
             <div className="max-w-md mx-auto px-2 py-1 flex items-center justify-around">
@@ -64,9 +79,10 @@ export const BottomNav: React.FC = () => {
                         <button
                             key={item.path}
                             type="button"
-                            onClick={() => navigate(item.path)}
+                            onClick={() => handleTabClick(item.path, active)}
                             onMouseEnter={() => prefetchRoute(item.path)}
                             onTouchStart={() => prefetchRoute(item.path)}
+                            aria-current={active ? 'page' : undefined}
                             aria-label={tx(`Navigate to ${item.label}`, `الانتقال إلى ${item.label}`)}
                             className={`flex flex-col items-center justify-center min-h-[44px] min-w-[54px] py-1 px-2 rounded-xl transition-all cursor-pointer relative touch-target active:scale-95 ${
                                 isBento

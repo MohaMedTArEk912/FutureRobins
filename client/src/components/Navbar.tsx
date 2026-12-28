@@ -353,7 +353,7 @@ const Navbar: React.FC<NavbarProps> = ({
     }
 
     return (
-        <header data-snake-wall="top" className={`sticky top-0 z-50 pt-safe pl-safe pr-safe transition-colors ${
+        <header data-snake-wall="top" className={`pwa-app-header sticky top-0 z-50 pt-safe pl-safe pr-safe transition-colors ${
             isBento
                 ? 'bg-white text-black border-b-3 border-black shadow-[0_4px_0px_#000]'
                 : 'glass-panel border-b border-slate-200/80 dark:border-[#f5f3ec]/10'

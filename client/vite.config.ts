@@ -28,6 +28,9 @@ export default defineConfig(({ command, mode }) => ({
         background_color: '#0a0908',
         display: 'standalone',
         display_override: ['window-controls-overlay', 'standalone', 'minimal-ui'],
+        launch_handler: {
+          client_mode: ['navigate-existing', 'auto']
+        },
         orientation: 'portrait-primary',
         start_url: '/',
         scope: '/',

@@ -336,13 +336,79 @@ html.dark body {
   bottom: max(env(safe-area-inset-bottom, 0px), 0px);
 }
 
-/* Standalone PWA Notch & Dynamic Island Inset Extensions */
-@media all and (display-mode: standalone) {
+/* Standalone PWA Native-App Shell Behavior */
+@media all and (display-mode: standalone), all and (display-mode: window-controls-overlay), all and (display-mode: fullscreen) {
   .pwa-header-safe {
     padding-top: max(env(safe-area-inset-top, 0px), 12px);
   }
   .pwa-bottom-safe {
     padding-bottom: max(env(safe-area-inset-bottom, 0px), 12px);
+  }
+}
+
+html.pwa-standalone,
+html.pwa-standalone body {
+  overscroll-behavior-y: none;
+  overscroll-behavior-x: none;
+  -webkit-touch-callout: none;
+}
+
+/* Prevent accidental text selection / ghost drags on app chrome while keeping inputs and code selectable */
+html.pwa-standalone header,
+html.pwa-standalone nav,
+html.pwa-standalone button,
+html.pwa-standalone [role="tab"],
+html.pwa-standalone [role="navigation"] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html.pwa-standalone img,
+html.pwa-standalone a {
+  -webkit-user-drag: none;
+}
+
+html.pwa-standalone input,
+html.pwa-standalone textarea,
+html.pwa-standalone [contenteditable="true"],
+html.pwa-standalone pre,
+html.pwa-standalone code,
+html.pwa-standalone .select-text {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* Comfortable bottom safe-area inset for home indicator in installed mobile PWA */
+html.pwa-standalone .pwa-bottom-nav {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 6px);
+}
+
+/* Hide any legacy website footer immediately pre-hydration in standalone mode */
+html.pwa-standalone .noir-footer {
+  display: none !important;
+}
+
+/* Desktop PWA Window Controls Overlay (WCO) draggable titlebar integration */
+@media (display-mode: window-controls-overlay) {
+  .pwa-app-header {
+    -webkit-app-region: drag;
+    app-region: drag;
+    padding-top: max(env(safe-area-inset-top, 0px), 2px);
+    padding-left: max(env(titlebar-area-x, 0px), env(safe-area-inset-left, 0px));
+    padding-right: max(calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)), env(safe-area-inset-right, 0px));
+  }
+
+  .pwa-app-header button,
+  .pwa-app-header a,
+  .pwa-app-header input,
+  .pwa-app-header select,
+  .pwa-app-header [role="menu"],
+  .pwa-app-header [role="menuitem"],
+  .pwa-app-header [role="button"] {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
   }
 }
 
