@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import type { Quiz, UserData, QuizResult } from '../../types';
 import { useSocket } from '../../context/SocketContext';
+import { isRealtimeEnabled, sendBroadcast, subscribeBroadcast, subscribePresence } from '../../lib/realtime';
 import QuizTaking from '../QuizTaking';
 import { Trophy, Activity, Sword, Timer, Swords, Zap } from 'lucide-react';
 import Avatar from '../Avatar';
@@ -34,6 +35,8 @@ interface VSGameProps {
 
 const VSGame: React.FC<VSGameProps> = ({ quiz, currentUser, opponent, roomId, onComplete, onBack, powerUps, onPowerUpUsed }) => {
     const { socket } = useSocket();
+    const completionByUserRef = useRef<Record<string, { finished: boolean; score: number; timeTaken: number; correctAnswers: number; timeElapsed: number }>>({});
+    const gameOverEmittedRef = useRef(false);
     const { openUserProfile } = useUserProfileModal();
     // Game States: 'waiting' | 'countdown' | 'playing' | 'finished'
     const [gameState, setGameState] = useState<'waiting' | 'countdown' | 'playing' | 'finished'>('waiting');
@@ -99,30 +102,8 @@ const VSGame: React.FC<VSGameProps> = ({ quiz, currentUser, opponent, roomId, on
         setGameLogs(prev => [...prev.slice(-4), message]); // Keep last 5
     };
 
-    // Monitor connection status
+    // Monitor connection status & listen for updates + match ready
     useEffect(() => {
-        if (!socket) return;
-
-        const handleConnect = () => setConnectionStatus('connected');
-        const handleDisconnect = () => setConnectionStatus('disconnected');
-        const handleReconnecting = () => setConnectionStatus('reconnecting');
-
-        socket.on('connect', handleConnect);
-        socket.on('disconnect', handleDisconnect);
-        socket.on('reconnecting', handleReconnecting);
-
-        return () => {
-            socket.off('connect', handleConnect);
-            socket.off('disconnect', handleDisconnect);
-            socket.off('reconnecting', handleReconnecting);
-        };
-    }, [socket]);
-
-    // Listen for updates and match ready
-    useEffect(() => {
-        if (!socket) return;
-        socket.emit('join_game_room', roomId);
-
         const handleProgress = (data: OpponentProgress) => {
             if (data.userId === opponent.id) {
                 setOpponentState(prev => {
@@ -130,12 +111,10 @@ const VSGame: React.FC<VSGameProps> = ({ quiz, currentUser, opponent, roomId, on
                     const prevScore = prev.score;
                     const prevCorrect = prev.correctAnswers;
 
-                    // Add log for question progress
                     if (data.currentQuestion > prevQ) {
                         const isCorrect = (data.correctAnswers || 0) > prevCorrect;
                         addLog(`${isCorrect ? '✅' : '❌'} ${opponent.name} answered Q${data.currentQuestion} ${isCorrect ? 'correctly' : 'incorrectly'}`);
 
-                        // Visual feedback on score change
                         if (data.score > prevScore) {
                             addLog(`✨ ${opponent.name} scored ${data.score - prevScore} points!`);
                         }
@@ -154,10 +133,13 @@ const VSGame: React.FC<VSGameProps> = ({ quiz, currentUser, opponent, roomId, on
         };
 
         const handleMatchReady = () => {
-            if (gameState === 'waiting') {
-                setGameState('countdown');
-                addLog('Match starting...');
-            }
+            setGameState((prev) => {
+                if (prev === 'waiting') {
+                    addLog('Match starting...');
+                    return 'countdown';
+                }
+                return prev;
+            });
         };
 
         const handleGameOver = (data: { winnerId: string | null, isDraw: boolean, results: Record<string, unknown> }) => {
@@ -171,16 +153,102 @@ const VSGame: React.FC<VSGameProps> = ({ quiz, currentUser, opponent, roomId, on
             }
         };
 
+        const maybeResolveGameOver = () => {
+            if (gameOverEmittedRef.current) return;
+            const entries = Object.entries(completionByUserRef.current);
+            if (entries.length < 2 || !entries.every(([, s]) => s.finished)) return;
+
+            gameOverEmittedRef.current = true;
+            const players = entries.map(([id, stats]) => ({
+                id,
+                ...stats,
+                correctAnswers: stats.correctAnswers || 0,
+                timeElapsed: stats.timeElapsed || stats.timeTaken || 0
+            }));
+
+            players.sort((a, b) => {
+                if (b.correctAnswers !== a.correctAnswers) return b.correctAnswers - a.correctAnswers;
+                if (b.score !== a.score) return b.score - a.score;
+                return a.timeElapsed - b.timeElapsed;
+            });
+
+            const [winner, runnerUp] = players;
+            const isDraw =
+                winner.correctAnswers === runnerUp.correctAnswers &&
+                winner.score === runnerUp.score &&
+                Math.abs(winner.timeElapsed - runnerUp.timeElapsed) <= 1;
+
+            handleGameOver({
+                winnerId: isDraw ? null : winner.id,
+                isDraw,
+                results: completionByUserRef.current
+            });
+        };
+
+        if (isRealtimeEnabled()) {
+            const unsubPresence = subscribePresence(
+                `game_presence:${roomId}`,
+                currentUser.userId,
+                { name: currentUser.name },
+                (onlineKeys) => {
+                    if (onlineKeys.size >= 2) {
+                        handleMatchReady();
+                    }
+                },
+                (status) => {
+                    if (status === 'SUBSCRIBED') setConnectionStatus('connected');
+                    else if (status === 'TIMED_OUT') setConnectionStatus('reconnecting');
+                    else setConnectionStatus('disconnected');
+                }
+            );
+
+            const unsubBroadcast = subscribeBroadcast(`game:${roomId}`, {
+                opponent_progress: handleProgress,
+                match_ready: handleMatchReady,
+                player_completed: (payload: { userId: string; score: number; timeTaken: number; correctAnswers?: number; timeElapsed?: number }) => {
+                    if (!payload?.userId) return;
+                    completionByUserRef.current[payload.userId] = {
+                        finished: true,
+                        score: payload.score || 0,
+                        timeTaken: payload.timeTaken || 0,
+                        correctAnswers: payload.correctAnswers || 0,
+                        timeElapsed: payload.timeElapsed || payload.timeTaken || 0
+                    };
+                    maybeResolveGameOver();
+                },
+                game_over: handleGameOver
+            });
+
+            return () => {
+                unsubPresence();
+                unsubBroadcast();
+            };
+        }
+
+        if (!socket) return;
+
+        const handleConnect = () => setConnectionStatus('connected');
+        const handleDisconnect = () => setConnectionStatus('disconnected');
+        const handleReconnecting = () => setConnectionStatus('reconnecting');
+
+        socket.on('connect', handleConnect);
+        socket.on('disconnect', handleDisconnect);
+        socket.on('reconnecting', handleReconnecting);
+
+        socket.emit('join_game_room', roomId);
         socket.on('opponent_progress', handleProgress);
         socket.on('match_ready', handleMatchReady);
         socket.on('game_over', handleGameOver);
 
         return () => {
+            socket.off('connect', handleConnect);
+            socket.off('disconnect', handleDisconnect);
+            socket.off('reconnecting', handleReconnecting);
             socket.off('opponent_progress', handleProgress);
             socket.off('match_ready', handleMatchReady);
             socket.off('game_over', handleGameOver);
         };
-    }, [socket, opponent.id, roomId, opponent.name, gameState, currentUser.userId]);
+    }, [socket, opponent.id, roomId, opponent.name, currentUser.userId, currentUser.name]);
 
     // Countdown Logic
     useEffect(() => {
@@ -232,17 +300,21 @@ const VSGame: React.FC<VSGameProps> = ({ quiz, currentUser, opponent, roomId, on
         }));
         setMyTimeElapsed(timeElapsed);
 
-        if (socket) {
-            socket.emit('update_progress', {
-                roomId,
-                userId: currentUser.userId,
-                score,
-                currentQuestion: currentQuestionIndex,
-                percentage: Math.round((currentQuestionIndex / quiz.questions.length) * 100),
-                correctAnswers,
-                timeElapsed,
-                accuracy
-            });
+        const progressPayload = {
+            roomId,
+            userId: currentUser.userId,
+            score,
+            currentQuestion: currentQuestionIndex,
+            percentage: Math.round((currentQuestionIndex / quiz.questions.length) * 100),
+            correctAnswers,
+            timeElapsed,
+            accuracy
+        };
+
+        if (isRealtimeEnabled()) {
+            void sendBroadcast(`game:${roomId}`, 'opponent_progress', progressPayload);
+        } else if (socket) {
+            socket.emit('update_progress', progressPayload);
         }
     };
 
@@ -367,21 +439,67 @@ const VSGame: React.FC<VSGameProps> = ({ quiz, currentUser, opponent, roomId, on
                     onComplete={(res) => {
                         localResultRef.current = res;
                         setGameState('finished');
-                        if (socket) {
-                            const finalTime = gameStartTime ? Math.floor((Date.now() - gameStartTime) / 1000) : 0;
-                            const finalCorrect = res.score / 10; // Assuming 10 points per correct answer
-                            const finalAccuracy = Math.round((finalCorrect / quiz.questions.length) * 100);
+                        const finalTime = gameStartTime ? Math.floor((Date.now() - gameStartTime) / 1000) : 0;
+                        const finalCorrect = res.score / 10;
+                        const finalAccuracy = Math.round((finalCorrect / quiz.questions.length) * 100);
 
-                            socket.emit('update_progress', {
-                                roomId,
+                        const progressPayload = {
+                            roomId,
+                            userId: currentUser.userId,
+                            score: res.score,
+                            currentQuestion: quiz.questions.length,
+                            percentage: res.percentage,
+                            correctAnswers: finalCorrect,
+                            timeElapsed: finalTime,
+                            accuracy: finalAccuracy
+                        };
+
+                        if (isRealtimeEnabled()) {
+                            completionByUserRef.current[currentUser.userId] = {
+                                finished: true,
+                                score: res.score,
+                                timeTaken: res.timeTaken,
+                                correctAnswers: finalCorrect,
+                                timeElapsed: finalTime
+                            };
+                            void sendBroadcast(`game:${roomId}`, 'opponent_progress', progressPayload);
+                            void sendBroadcast(`game:${roomId}`, 'player_completed', {
                                 userId: currentUser.userId,
                                 score: res.score,
-                                currentQuestion: quiz.questions.length,
-                                percentage: res.percentage,
+                                timeTaken: res.timeTaken,
                                 correctAnswers: finalCorrect,
-                                timeElapsed: finalTime,
-                                accuracy: finalAccuracy
+                                timeElapsed: finalTime
                             });
+
+                            const entries = Object.entries(completionByUserRef.current);
+                            if (!gameOverEmittedRef.current && entries.length >= 2 && entries.every(([, s]) => s.finished)) {
+                                gameOverEmittedRef.current = true;
+                                const players = entries.map(([id, stats]) => ({
+                                    id,
+                                    ...stats,
+                                    correctAnswers: stats.correctAnswers || 0,
+                                    timeElapsed: stats.timeElapsed || stats.timeTaken || 0
+                                }));
+                                players.sort((a, b) => {
+                                    if (b.correctAnswers !== a.correctAnswers) return b.correctAnswers - a.correctAnswers;
+                                    if (b.score !== a.score) return b.score - a.score;
+                                    return a.timeElapsed - b.timeElapsed;
+                                });
+                                const [winner, runnerUp] = players;
+                                const isDraw =
+                                    winner.correctAnswers === runnerUp.correctAnswers &&
+                                    winner.score === runnerUp.score &&
+                                    Math.abs(winner.timeElapsed - runnerUp.timeElapsed) <= 1;
+                                const resultPayload = {
+                                    winnerId: isDraw ? null : winner.id,
+                                    isDraw,
+                                    results: completionByUserRef.current
+                                };
+                                setGameResult(resultPayload);
+                                void sendBroadcast(`game:${roomId}`, 'game_over', resultPayload);
+                            }
+                        } else if (socket) {
+                            socket.emit('update_progress', progressPayload);
                             socket.emit('quiz_completed', {
                                 roomId,
                                 userId: currentUser.userId,

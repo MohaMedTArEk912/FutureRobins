@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { ClassroomRoom } from '../models/ClassroomRoom.js';
 import { User } from '../models/User.js';
 import { createAndSendNotification } from './notificationController.js';
+import { emitRealtimeBackground } from '../utils/realtimeBroadcast.js';
 
 const LOBBY_TTL_MS = 10 * 60 * 1000; // 10 minutes in lobby before auto-closing
 const ACTIVE_GAME_TTL_MS = 30 * 60 * 1000; // 30 minutes once a live session starts
@@ -127,10 +128,13 @@ export function sanitizeRoomForClient(roomDoc) {
 }
 
 function broadcastRoom(app, room) {
-  const io = app?.get?.('io');
-  if (!io || !room?.pin) return;
+  if (!room?.pin) return;
   const payload = sanitizeRoomForClient(room);
-  io.to(`classroom_${room.pin}`).emit('classroom_room_update', payload);
+  emitRealtimeBackground(`classroom:${room.pin}`, 'classroom_room_update', payload);
+  const io = app?.get?.('io');
+  if (io) {
+    io.to(`classroom_${room.pin}`).emit('classroom_room_update', payload);
+  }
 }
 
 function resetQuestionTracking(room) {
@@ -843,14 +847,16 @@ export const inviteToRoom = async (req, res) => {
     const roomTitle = quizTitle || 'Live Arena Session';
     const inviteLink = `/live-arena?pin=${encodeURIComponent(pin)}`;
 
+    const invitePayload = {
+      fromUser: { id: fromUser?.id || '', name: senderName },
+      pin,
+      quizTitle: roomTitle,
+      timestamp: Date.now()
+    };
+    emitRealtimeBackground(`user:${toUserId}`, 'classroom_invite_received', invitePayload);
     const io = req.app?.get?.('io');
     if (io) {
-      io.to(toUserId).emit('classroom_invite_received', {
-        fromUser: { id: fromUser?.id || '', name: senderName },
-        pin,
-        quizTitle: roomTitle,
-        timestamp: Date.now()
-      });
+      io.to(toUserId).emit('classroom_invite_received', invitePayload);
     }
 
     const targetUser = await User.findOne({ userId: toUserId }).select('role isAdmin').lean();
@@ -936,6 +942,7 @@ export const leaveRoom = async (req, res) => {
 
     if (result?.shouldCloseRoom) {
       await ClassroomRoom.deleteOne({ pin: cleanPin });
+      emitRealtimeBackground(`classroom:${cleanPin}`, 'classroom_room_closed', { pin: cleanPin });
       const io = req.app?.get?.('io');
       if (io) {
         io.to(`classroom_${cleanPin}`).emit('classroom_room_closed', { pin: cleanPin });
@@ -958,6 +965,7 @@ export const closeRoom = async (req, res) => {
     const { pin } = req.params;
     const cleanPin = String(pin).trim();
     await ClassroomRoom.deleteOne({ pin: cleanPin });
+    emitRealtimeBackground(`classroom:${cleanPin}`, 'classroom_room_closed', { pin: cleanPin });
     const io = req.app?.get?.('io');
     if (io) {
       io.to(`classroom_${cleanPin}`).emit('classroom_room_closed', { pin: cleanPin });
@@ -978,8 +986,9 @@ export const cleanupExpiredClassroomRooms = async (app) => {
 
     await ClassroomRoom.deleteMany({ _id: { $in: expired.map(r => r._id) } });
     const io = app?.get?.('io');
-    if (io) {
-      for (const r of expired) {
+    for (const r of expired) {
+      emitRealtimeBackground(`classroom:${r.pin}`, 'classroom_room_closed', { pin: r.pin, reason: 'expired' });
+      if (io) {
         io.to(`classroom_${r.pin}`).emit('classroom_room_closed', { pin: r.pin, reason: 'expired' });
       }
     }

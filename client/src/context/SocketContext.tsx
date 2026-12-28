@@ -1,12 +1,17 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback, type ReactNode } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from './AuthContext';
+import { isRealtimeEnabled, subscribePresence } from '../lib/realtime';
 
 const EMPTY_ONLINE_USERS = new Set<string>();
+
+export type RealtimeMode = 'supabase' | 'socket' | 'none';
 
 interface SocketContextType {
     socket: Socket | null;
     connected: boolean;
+    realtimeMode: RealtimeMode;
+    realtimeConnected: boolean;
     onlineUsers: Set<string>;
     isUserOnline: (userId: string) => boolean;
     checkUserOnline: (userId: string) => Promise<boolean>;
@@ -21,10 +26,11 @@ const SocketContext = import.meta.env.DEV
 export const useSocket = () => {
     const context = useContext(SocketContext);
     if (!context) {
-        // Optional: return null or throw. Logic in App.tsx seemed to allow socket to be null.
         return {
             socket: null,
             connected: false,
+            realtimeMode: 'none' as RealtimeMode,
+            realtimeConnected: false,
             onlineUsers: new Set<string>(),
             isUserOnline: () => false,
             checkUserOnline: async () => false
@@ -34,6 +40,11 @@ export const useSocket = () => {
 };
 
 const resolveSocketConfig = () => {
+    // When Supabase Realtime is configured, use it instead of Socket.IO
+    if (isRealtimeEnabled()) {
+        return { mode: 'supabase' as const, enabled: false };
+    }
+
     const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
     const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
     const isServerlessDomain = hostname.includes('vercel.app') || hostname.includes('netlify.app');
@@ -42,26 +53,19 @@ const resolveSocketConfig = () => {
     const envPath = import.meta.env.VITE_SOCKET_PATH as string | undefined;
     const envEnabled = import.meta.env.VITE_ENABLE_SOCKET as string | undefined;
 
-    // If explicitly disabled, respect that
     if (envEnabled === 'false') {
-        return { enabled: false } as const;
+        return { mode: 'none' as const, enabled: false };
     }
 
-    // On serverless hosting without a dedicated external socket URL, disable socket by default to prevent failed connection spam
     if (isServerlessDomain && !envUrl && envEnabled !== 'true') {
-        return { enabled: false } as const;
+        return { mode: 'none' as const, enabled: false };
     }
 
-    // Default to current origin or configured URL
     const url = envUrl ?? (isLocal ? 'http://localhost:5000' : window.location.origin);
-
-    // Default path is /socket.io/ (standard for most Node deployments)
     const path = envPath ?? '/socket.io/';
-
-    // Always prefer websocket for performance, fallback to polling
     const transports = ['websocket', 'polling'];
 
-    return { enabled: true, url, path, transports } as const;
+    return { mode: 'socket' as const, enabled: true, url, path, transports };
 };
 
 export const SocketProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -72,10 +76,17 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
 
     const socketConfig = useMemo(() => resolveSocketConfig(), []);
+    const realtimeMode: RealtimeMode = socketConfig.mode;
 
     const userId = currentUser?.userId ?? null;
     const userRole = currentUser?.role ?? 'user';
     const userRoleRef = useRef<string>(userRole);
+    const onlineUsersRef = useRef<Set<string>>(onlineUsers);
+
+    useEffect(() => {
+        onlineUsersRef.current = onlineUsers;
+    }, [onlineUsers]);
+
     useEffect(() => {
         userRoleRef.current = userRole;
         if (socketRef.current?.connected && userId) {
@@ -83,36 +94,62 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         }
     }, [userId, userRole]);
 
-    // Helper to check if a user is online (from local cache)
     const isUserOnline = useCallback((targetUserId: string): boolean => {
-        return Boolean(socketConfig.enabled && userId && onlineUsers.has(targetUserId));
-    }, [socketConfig.enabled, userId, onlineUsers]);
+        return Boolean(realtimeMode !== 'none' && userId && onlineUsers.has(targetUserId));
+    }, [realtimeMode, userId, onlineUsers]);
 
-    // Helper to check user online status via socket (server query)
     const checkUserOnline = useCallback((targetUserId: string): Promise<boolean> => {
+        if (realtimeMode === 'supabase') {
+            return Promise.resolve(onlineUsersRef.current.has(targetUserId));
+        }
         return new Promise((resolve) => {
-            const socket = socketRef.current;
-            if (!socket || !socket.connected) {
+            const currentSock = socketRef.current;
+            if (!currentSock || !currentSock.connected) {
                 resolve(false);
                 return;
             }
-            socket.emit('check_user_online', targetUserId, (response: { userId: string; isOnline: boolean }) => {
+            currentSock.emit('check_user_online', targetUserId, (response: { userId: string; isOnline: boolean }) => {
                 if (response.isOnline) {
                     setOnlineUsers(prev => new Set(prev).add(response.userId));
                 }
                 resolve(response.isOnline);
             });
         });
-    }, []);
+    }, [realtimeMode]);
 
+    // Mode 1: Supabase Realtime Global Presence
     useEffect(() => {
-        if (!socketConfig.enabled || !userId) {
+        if (realtimeMode !== 'supabase' || !userId) {
+            return;
+        }
+
+        const unsubscribe = subscribePresence(
+            'presence:global',
+            userId,
+            { role: userRoleRef.current },
+            (onlineKeys) => {
+                setOnlineUsers(onlineKeys);
+            },
+            (status) => {
+                setConnected(status === 'SUBSCRIBED');
+            }
+        );
+
+        return () => {
+            unsubscribe();
+            setConnected(false);
+            setOnlineUsers(new Set());
+        };
+    }, [realtimeMode, userId]);
+
+    // Mode 2: Local Socket.IO Fallback (when Supabase env vars are not configured)
+    useEffect(() => {
+        if (socketConfig.mode !== 'socket' || !socketConfig.enabled || !userId) {
             socketRef.current?.disconnect();
             socketRef.current = null;
             return;
         }
 
-        // Netlify / Vercel Functions cannot hold WebSockets; allow production sockets only when explicitly enabled.
         const { url: socketUrl, path: socketPath, transports } = socketConfig;
         let cancelled = false;
 
@@ -155,7 +192,6 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                 setConnected(false);
             });
 
-            // Listen for presence updates
             newSocket.on('user_online', ({ userId: onlineUserId }: { userId: string }) => {
                 if (cancelled) return;
                 setOnlineUsers(prev => {
@@ -185,18 +221,20 @@ export const SocketProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         }
     }, [userId, socketConfig]);
 
-    const isSocketActive = Boolean(socketConfig.enabled && userId);
-    const activeSocket = isSocketActive ? socket : null;
-    const activeConnected = isSocketActive ? connected : false;
-    const activeOnlineUsers = isSocketActive ? onlineUsers : EMPTY_ONLINE_USERS;
+    const isRealtimeActive = Boolean(realtimeMode !== 'none' && userId);
+    const activeSocket = socketConfig.mode === 'socket' && userId ? socket : null;
+    const activeConnected = isRealtimeActive ? connected : false;
+    const activeOnlineUsers = isRealtimeActive ? onlineUsers : EMPTY_ONLINE_USERS;
 
     const contextValue = useMemo(() => ({
         socket: activeSocket,
         connected: activeConnected,
+        realtimeMode,
+        realtimeConnected: activeConnected,
         onlineUsers: activeOnlineUsers,
         isUserOnline,
         checkUserOnline
-    }), [activeSocket, activeConnected, activeOnlineUsers, isUserOnline, checkUserOnline]);
+    }), [activeSocket, activeConnected, realtimeMode, activeOnlineUsers, isUserOnline, checkUserOnline]);
 
     return (
         <SocketContext.Provider value={contextValue}>

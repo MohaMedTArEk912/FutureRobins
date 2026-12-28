@@ -1,4 +1,5 @@
 import { Class as Clan } from '../models/Class.js';
+import { emitRealtimeBackground } from '../utils/realtimeBroadcast.js';
 import { User } from '../models/User.js';
 import { SkillTrack } from '../models/SkillTrack.js';
 import { SkillTrackProgress } from '../models/SkillTrackProgress.js';
@@ -1224,6 +1225,8 @@ export const sendClanMessage = async (req, res) => {
     await clan.save();
     clanCache.invalidateClan(clanId);
 
+    emitRealtimeBackground(`clan:${clanId}`, 'new_clan_message', message);
+
     const io = req.app?.get?.('io');
     if (io) {
       io.to(`clan_${clanId}`).emit('new_clan_message', message);
@@ -1267,14 +1270,17 @@ export const editClanMessage = async (req, res) => {
     await clan.save();
     clanCache.invalidateClan(clanId);
 
+    const editPayload = {
+      messageId,
+      newContent: message.content,
+      isEdited: true,
+      updatedAt: message.updatedAt
+    };
+    emitRealtimeBackground(`clan:${clanId}`, 'clan_message_edited', editPayload);
+
     const io = req.app?.get?.('io');
     if (io) {
-      io.to(`clan_${clanId}`).emit('clan_message_edited', {
-        messageId,
-        newContent: message.content,
-        isEdited: true,
-        updatedAt: message.updatedAt
-      });
+      io.to(`clan_${clanId}`).emit('clan_message_edited', editPayload);
     }
 
     res.json(message);
@@ -1307,6 +1313,8 @@ export const deleteClanMessage = async (req, res) => {
     clan.chatMessages.splice(messageIndex, 1);
     await clan.save();
     clanCache.invalidateClan(clanId);
+
+    emitRealtimeBackground(`clan:${clanId}`, 'clan_message_deleted', { messageId });
 
     const io = req.app?.get?.('io');
     if (io) {

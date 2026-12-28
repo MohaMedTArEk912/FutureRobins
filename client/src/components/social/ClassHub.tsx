@@ -13,6 +13,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { useConfirm } from '../../hooks/useConfirm';
 import ConfirmDialog from '../ConfirmDialog';
 import { useSocket } from '../../context/SocketContext';
+import { isRealtimeEnabled, subscribeBroadcast } from '../../lib/realtime';
 import { useTheme } from '../../context/ThemeContext';
 import { useUserProfileModal } from '../../context/UserProfileModalContext';
 
@@ -120,11 +121,9 @@ export const ClanHub: React.FC<ClanHubProps> = ({ user, onUpdateUser }) => {
         }
     }, [clan?.chatMessages]);
 
-    // Socket connection for chat
+    // Realtime subscription for Clan Chat (Supabase Broadcast primary, Socket.IO fallback)
     useEffect(() => {
-        if (!socket || !clan?.clanId) return;
-
-        socket.emit('join_clan_chat', clan.clanId);
+        if (!clan?.clanId) return;
 
         const handleNewMessage = (message: ClanChatMessage) => {
             setChatMessages(prev => {
@@ -135,7 +134,6 @@ export const ClanHub: React.FC<ClanHubProps> = ({ user, onUpdateUser }) => {
                 return [...withoutTemp, message];
             });
 
-            // If chat or clan view is open, mark as read
             if (view === 'my_clan') {
                 const now = Date.now();
                 setLastViewed(now);
@@ -157,12 +155,6 @@ export const ClanHub: React.FC<ClanHubProps> = ({ user, onUpdateUser }) => {
             showNotification('error', message);
         };
 
-        socket.on('new_clan_message', handleNewMessage);
-        socket.on('clan_message_edited', handleMessageEdited);
-        socket.on('clan_message_deleted', handleMessageDeleted);
-        socket.on('chat_error', handleChatError);
-
-        // Listen for real-time kick notifications
         const handleKickedFromClan = (data: { message?: string }) => {
             showNotification('error', data.message || 'You have been removed from the class');
             setClan(null);
@@ -170,6 +162,21 @@ export const ClanHub: React.FC<ClanHubProps> = ({ user, onUpdateUser }) => {
             onUpdateUser();
         };
 
+        if (isRealtimeEnabled()) {
+            return subscribeBroadcast(`clan:${clan.clanId}`, {
+                new_clan_message: handleNewMessage,
+                clan_message_edited: handleMessageEdited,
+                clan_message_deleted: handleMessageDeleted
+            });
+        }
+
+        if (!socket) return;
+
+        socket.emit('join_clan_chat', clan.clanId);
+        socket.on('new_clan_message', handleNewMessage);
+        socket.on('clan_message_edited', handleMessageEdited);
+        socket.on('clan_message_deleted', handleMessageDeleted);
+        socket.on('chat_error', handleChatError);
         socket.on('kicked_from_clan', handleKickedFromClan);
 
         return () => {

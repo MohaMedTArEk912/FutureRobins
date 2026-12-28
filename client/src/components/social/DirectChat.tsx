@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSocket } from '../../context/SocketContext';
+import { isRealtimeEnabled, sendBroadcast, subscribeBroadcast } from '../../lib/realtime';
 import type { UserData, DirectChatMessage } from '../../types';
 import { Swords, Clock } from 'lucide-react';
 import Avatar from '../Avatar';
@@ -95,10 +96,8 @@ export const DirectChat: React.FC<DirectChatProps> = ({ currentUser, friend, onC
         };
     }, [socket, friend.userId]);
 
-    // Listen for incoming messages
+    // Listen for incoming messages (Supabase Broadcast primary, Socket.IO fallback)
     useEffect(() => {
-        if (!socket) return;
-
         const handleNewMessage = (msg: ChallengeMessage) => {
             const isRelevant = (msg.senderId === currentUser.userId && msg.receiverId === friend.userId) ||
                 (msg.senderId === friend.userId && msg.receiverId === currentUser.userId);
@@ -109,6 +108,14 @@ export const DirectChat: React.FC<DirectChatProps> = ({ currentUser, friend, onC
                 });
             }
         };
+
+        if (isRealtimeEnabled()) {
+            return subscribeBroadcast(`user:${currentUser.userId}`, {
+                new_direct_message: handleNewMessage
+            });
+        }
+
+        if (!socket) return;
 
         socket.on('new_direct_message', handleNewMessage);
         return () => {
@@ -182,7 +189,8 @@ export const DirectChat: React.FC<DirectChatProps> = ({ currentUser, friend, onC
     }, [socket, currentUser.userId, friend.userId]);
 
     const handleSendMessage = useCallback((content: string, type: 'text' | 'challenge', extra?: { quizId?: string; quizTitle?: string; roomId?: string }) => {
-        if (!socket) return;
+        const realtimeActive = isRealtimeEnabled();
+        if (!realtimeActive && !socket) return;
 
         const messageId = crypto.randomUUID();
         const newMessage: ChallengeMessage = {
@@ -200,31 +208,47 @@ export const DirectChat: React.FC<DirectChatProps> = ({ currentUser, friend, onC
             isRead: false
         };
 
-        // Track pending challenge to update roomId when we receive it
         if (type === 'challenge' && extra?.roomId === 'pending') {
             setPendingChallengeMessageId(messageId);
         }
 
         setMessages(prev => [...prev, newMessage]);
-        socket.emit('send_direct_message', newMessage);
+        if (realtimeActive) {
+            void sendBroadcast(`user:${friend.userId}`, 'new_direct_message', newMessage as unknown as Record<string, unknown>);
+        } else if (socket) {
+            socket.emit('send_direct_message', newMessage);
+        }
     }, [socket, currentUser.userId, currentUser.name, friend.userId]);
 
     /** Called when a quiz is selected for a challenge */
     const handleChallengeQuizSelected = useCallback((quizId: string, quizTitle: string, isAsync: boolean = false) => {
+        const realtimeActive = isRealtimeEnabled();
+        const generatedRoomId = !isAsync && realtimeActive
+            ? `room_${currentUser.userId}_${friend.userId}_${Date.now()}`
+            : undefined;
+
         handleSendMessage(
             isAsync ? `I challenged you to "${quizTitle}"! Play when you're ready.` : `I challenged you to a duel on "${quizTitle}"!`,
             'challenge',
-            { quizId, quizTitle, roomId: isAsync ? undefined : 'pending' }
+            { quizId, quizTitle, roomId: isAsync ? undefined : (generatedRoomId || 'pending') }
         );
 
-        // Emit socket event to create the game room
-        if (!isAsync && socket) {
-            socket.emit('invite_friend', {
-                fromId: currentUser.userId,
-                toId: friend.userId,
-                fromName: currentUser.name,
-                quizId
-            });
+        if (!isAsync) {
+            if (realtimeActive && generatedRoomId) {
+                void sendBroadcast(`user:${friend.userId}`, 'game_invite', {
+                    fromId: currentUser.userId,
+                    fromName: currentUser.name,
+                    quizId,
+                    roomId: generatedRoomId
+                });
+            } else if (socket) {
+                socket.emit('invite_friend', {
+                    fromId: currentUser.userId,
+                    toId: friend.userId,
+                    fromName: currentUser.name,
+                    quizId
+                });
+            }
         }
     }, [handleSendMessage, socket, currentUser.userId, currentUser.name, friend.userId]);
 

@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import type { MotionPresentation, MotionSlide, PresentationTheme } from '../../types';
 import { useSocket } from '../../context/SocketContext';
+import { isRealtimeEnabled, sendBroadcast, subscribeBroadcast } from '../../lib/realtime';
 import { useTheme } from '../../context/ThemeContext';
 import { sounds } from '../../lib/soundEffects';
 
@@ -104,6 +105,8 @@ export const PresentationModePlayer: React.FC<PresentationModePlayerProps> = ({
     const { isBento } = useTheme();
     const containerRef = useRef<HTMLDivElement>(null);
     const stageRef = useRef<HTMLDivElement>(null);
+    const lastLaserSentAtRef = useRef<number>(0);
+    const [presChannelSubscribed, setPresChannelSubscribed] = useState(false);
 
     const slides = presentation.slides && presentation.slides.length > 0
         ? presentation.slides
@@ -123,7 +126,7 @@ export const PresentationModePlayer: React.FC<PresentationModePlayerProps> = ({
     const [finishingSession, setFinishingSession] = useState(false);
 
     // Unified Live + Interactive Teaching Board Mode
-    const isLiveClass = Boolean(clanId && connected);
+    const isLiveClass = Boolean(clanId && (presChannelSubscribed || connected));
     const [boardTool, setBoardTool] = useState<'pointer' | 'pen' | 'laser'>('pointer');
     const [penColor, setPenColor] = useState(PEN_COLORS[0]);
     const [strokesBySlide, setStrokesBySlide] = useState<Record<string, DrawStroke[]>>({});
@@ -140,15 +143,10 @@ export const PresentationModePlayer: React.FC<PresentationModePlayerProps> = ({
     const isLightSurface = resolvedTheme === 'bento' || resolvedTheme === 'editorial';
     const isLastSlide = currentIndex === slides.length - 1;
     const deckKey = presentation.presentationId || presentation.title;
+    const presTopic = clanId ? `pres:${clanId}:${deckKey}` : `pres:${deckKey}`;
 
     useEffect(() => {
-        if (!socket || !deckKey) return;
-
-        socket.emit('join_presentation', {
-            presentationId: deckKey,
-            clanId,
-            role: isTeacher ? 'teacher' : 'student'
-        });
+        if (!deckKey) return;
 
         const handleSlideSynced = (payload: { presentationId: string; slideIndex: number; revealedCheckups?: Record<string, boolean> }) => {
             if (payload.presentationId === deckKey && !isTeacher) {
@@ -202,6 +200,49 @@ export const PresentationModePlayer: React.FC<PresentationModePlayerProps> = ({
             }));
         };
 
+        if (isRealtimeEnabled()) {
+            const unsubscribe = subscribeBroadcast(
+                presTopic,
+                {
+                    presentation_slide_synced: handleSlideSynced,
+                    presentation_checkup_response: handleCheckupResponse,
+                    presentation_checkup_revealed: handleCheckupRevealed,
+                    presentation_stroke_added: handleStrokeAdded,
+                    presentation_board_cleared: handleBoardCleared,
+                    presentation_element_highlighted: handleElementHighlighted,
+                    presentation_laser_synced: handleLaserSynced,
+                    presentation_reaction_received: handleReaction
+                },
+                (status) => {
+                    const isSub = status === 'SUBSCRIBED';
+                    setPresChannelSubscribed(isSub);
+                    if (isSub && isTeacher && clanId) {
+                        void sendBroadcast(`clan:${clanId}`, 'live_presentation_started', {
+                            presentationId: deckKey,
+                            clanId
+                        });
+                    }
+                }
+            );
+
+            return () => {
+                if (isTeacher && clanId) {
+                    void sendBroadcast(presTopic, 'live_presentation_ended', { presentationId: deckKey, clanId });
+                    void sendBroadcast(`clan:${clanId}`, 'live_presentation_ended', { presentationId: deckKey, clanId });
+                }
+                unsubscribe();
+                setPresChannelSubscribed(false);
+            };
+        }
+
+        if (!socket) return;
+
+        socket.emit('join_presentation', {
+            presentationId: deckKey,
+            clanId,
+            role: isTeacher ? 'teacher' : 'student'
+        });
+
         socket.on('presentation_slide_synced', handleSlideSynced);
         socket.on('presentation_checkup_response', handleCheckupResponse);
         socket.on('presentation_checkup_revealed', handleCheckupRevealed);
@@ -226,21 +267,29 @@ export const PresentationModePlayer: React.FC<PresentationModePlayerProps> = ({
             socket.off('presentation_laser_synced', handleLaserSynced);
             socket.off('presentation_reaction_received', handleReaction);
         };
-    }, [socket, deckKey, clanId, isTeacher, slides.length]);
+    }, [socket, deckKey, presTopic, clanId, isTeacher, slides.length]);
 
     const goToSlide = useCallback((nextIdx: number) => {
         const clamped = Math.max(0, Math.min(nextIdx, slides.length - 1));
         setCurrentIndex(clamped);
         sounds.playClick();
-        if (isTeacher && isLiveClass && socket && deckKey) {
-            socket.emit('presentation_sync_slide', {
-                presentationId: deckKey,
-                clanId,
-                slideIndex: clamped,
-                revealedCheckups
-            });
+        if (isTeacher && isLiveClass && deckKey) {
+            if (isRealtimeEnabled()) {
+                void sendBroadcast(presTopic, 'presentation_slide_synced', {
+                    presentationId: deckKey,
+                    slideIndex: clamped,
+                    revealedCheckups
+                });
+            } else if (socket) {
+                socket.emit('presentation_sync_slide', {
+                    presentationId: deckKey,
+                    clanId,
+                    slideIndex: clamped,
+                    revealedCheckups
+                });
+            }
         }
-    }, [slides.length, isTeacher, isLiveClass, socket, deckKey, clanId, revealedCheckups]);
+    }, [slides.length, isTeacher, isLiveClass, socket, deckKey, presTopic, clanId, revealedCheckups]);
 
     const toggleFullscreen = useCallback(async () => {
         try {
@@ -303,8 +352,16 @@ export const PresentationModePlayer: React.FC<PresentationModePlayerProps> = ({
             const pt = getNormalizedCoords(e);
             const nextLaser = { x: pt.x, y: pt.y, active: true };
             setLaserPos(nextLaser);
-            if (isLiveClass && socket && deckKey) {
-                socket.emit('presentation_laser_move', { presentationId: deckKey, clanId, ...nextLaser });
+            if (isLiveClass && deckKey) {
+                if (isRealtimeEnabled()) {
+                    const now = Date.now();
+                    if (now - lastLaserSentAtRef.current >= 60) {
+                        lastLaserSentAtRef.current = now;
+                        void sendBroadcast(presTopic, 'presentation_laser_synced', nextLaser);
+                    }
+                } else if (socket) {
+                    socket.emit('presentation_laser_move', { presentationId: deckKey, clanId, ...nextLaser });
+                }
             }
             return;
         }
@@ -321,13 +378,20 @@ export const PresentationModePlayer: React.FC<PresentationModePlayerProps> = ({
                     ...prev,
                     [currentSlide.id]: [...(prev[currentSlide.id] || []), activeStroke]
                 }));
-                if (isLiveClass && socket && deckKey) {
-                    socket.emit('presentation_draw_stroke', {
-                        presentationId: deckKey,
-                        clanId,
-                        slideId: currentSlide.id,
-                        stroke: activeStroke
-                    });
+                if (isLiveClass && deckKey) {
+                    if (isRealtimeEnabled()) {
+                        void sendBroadcast(presTopic, 'presentation_stroke_added', {
+                            slideId: currentSlide.id,
+                            stroke: activeStroke
+                        });
+                    } else if (socket) {
+                        socket.emit('presentation_draw_stroke', {
+                            presentationId: deckKey,
+                            clanId,
+                            slideId: currentSlide.id,
+                            stroke: activeStroke
+                        });
+                    }
                 }
             }
             setActiveStroke(null);
@@ -338,8 +402,12 @@ export const PresentationModePlayer: React.FC<PresentationModePlayerProps> = ({
         if (boardTool === 'laser' && isTeacher) {
             const off = { x: laserPos.x, y: laserPos.y, active: false };
             setLaserPos(off);
-            if (isLiveClass && socket && deckKey) {
-                socket.emit('presentation_laser_move', { presentationId: deckKey, clanId, ...off });
+            if (isLiveClass && deckKey) {
+                if (isRealtimeEnabled()) {
+                    void sendBroadcast(presTopic, 'presentation_laser_synced', off);
+                } else if (socket) {
+                    socket.emit('presentation_laser_move', { presentationId: deckKey, clanId, ...off });
+                }
             }
         }
         handleStagePointerUp();
@@ -354,21 +422,32 @@ export const PresentationModePlayer: React.FC<PresentationModePlayerProps> = ({
 
     const handleClearBoard = () => {
         setStrokesBySlide(prev => ({ ...prev, [currentSlide.id]: [] }));
-        if (isLiveClass && socket && deckKey) {
-            socket.emit('presentation_clear_board', { presentationId: deckKey, clanId, slideId: currentSlide.id });
+        if (isLiveClass && deckKey) {
+            if (isRealtimeEnabled()) {
+                void sendBroadcast(presTopic, 'presentation_board_cleared', { slideId: currentSlide.id });
+            } else if (socket) {
+                socket.emit('presentation_clear_board', { presentationId: deckKey, clanId, slideId: currentSlide.id });
+            }
         }
     };
 
     const handleHighlightElement = (elementId: string) => {
         setHighlightedElements(prev => ({ ...prev, [currentSlide.id]: elementId }));
         sounds.playClick();
-        if (isTeacher && isLiveClass && socket && deckKey) {
-            socket.emit('presentation_highlight_element', {
-                presentationId: deckKey,
-                clanId,
-                slideId: currentSlide.id,
-                elementId
-            });
+        if (isTeacher && isLiveClass && deckKey) {
+            if (isRealtimeEnabled()) {
+                void sendBroadcast(presTopic, 'presentation_element_highlighted', {
+                    slideId: currentSlide.id,
+                    elementId
+                });
+            } else if (socket) {
+                socket.emit('presentation_highlight_element', {
+                    presentationId: deckKey,
+                    clanId,
+                    slideId: currentSlide.id,
+                    elementId
+                });
+            }
         }
     };
 
@@ -377,15 +456,31 @@ export const PresentationModePlayer: React.FC<PresentationModePlayerProps> = ({
         if (!isLiveClass) {
             setRevealedCheckups(prev => ({ ...prev, [slide.id]: true }));
         }
-        if (socket && deckKey) {
-            socket.emit('presentation_submit_checkup', {
-                presentationId: deckKey,
-                clanId,
-                slideId: slide.id,
-                userId,
-                userName,
-                optionIndex
-            });
+        if (deckKey) {
+            if (isRealtimeEnabled()) {
+                setLiveResponses(prev => ({
+                    ...prev,
+                    [slide.id]: {
+                        ...(prev[slide.id] || {}),
+                        [userId]: { userName: userName || 'Student', optionIndex }
+                    }
+                }));
+                void sendBroadcast(presTopic, 'presentation_checkup_response', {
+                    slideId: slide.id,
+                    userId,
+                    userName: userName || 'Student',
+                    optionIndex
+                });
+            } else if (socket) {
+                socket.emit('presentation_submit_checkup', {
+                    presentationId: deckKey,
+                    clanId,
+                    slideId: slide.id,
+                    userId,
+                    userName,
+                    optionIndex
+                });
+            }
         }
         if (slide.checkupQuestion && optionIndex === slide.checkupQuestion.correctAnswer) {
             sounds.playPowerUp();
@@ -397,19 +492,38 @@ export const PresentationModePlayer: React.FC<PresentationModePlayerProps> = ({
     const handleRevealCheckup = (slideId: string) => {
         const nextVal = !revealedCheckups[slideId];
         setRevealedCheckups(prev => ({ ...prev, [slideId]: nextVal }));
-        if (isTeacher && socket && deckKey) {
-            socket.emit('presentation_reveal_checkup', {
-                presentationId: deckKey,
-                clanId,
-                slideId,
-                revealed: nextVal
-            });
+        if (isTeacher && deckKey) {
+            if (isRealtimeEnabled()) {
+                void sendBroadcast(presTopic, 'presentation_checkup_revealed', {
+                    slideId,
+                    revealed: nextVal
+                });
+            } else if (socket) {
+                socket.emit('presentation_reveal_checkup', {
+                    presentationId: deckKey,
+                    clanId,
+                    slideId,
+                    revealed: nextVal
+                });
+            }
         }
     };
 
     const sendReaction = (type: 'got_it' | 'question') => {
         sounds.playClick();
-        if (socket && deckKey) {
+        if (deckKey && isRealtimeEnabled()) {
+            setReactions(prev => ({
+                got_it: type === 'got_it' ? prev.got_it + 1 : prev.got_it,
+                question: type === 'question' ? prev.question + 1 : prev.question,
+                lastLabel: `${userName} ${type === 'got_it' ? '👍 Got it!' : '✋ Has a question'}`
+            }));
+            void sendBroadcast(presTopic, 'presentation_reaction_received', {
+                userId,
+                userName: userName || 'Student',
+                type,
+                timestamp: Date.now()
+            });
+        } else if (socket && deckKey) {
             socket.emit('presentation_reaction', {
                 presentationId: deckKey,
                 clanId,

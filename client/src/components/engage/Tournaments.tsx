@@ -37,6 +37,7 @@ import confetti from 'canvas-confetti';
 import { useTheme } from '../../context/ThemeContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useSocket } from '../../context/SocketContext';
+import { isRealtimeEnabled, subscribeBroadcast } from '../../lib/realtime';
 import { useLanguage } from '../../context/LanguageContext';
 import TournamentInviteModal from './TournamentInviteModal';
 import {
@@ -249,15 +250,11 @@ const Tournaments: React.FC<{ userId?: string }> = ({ userId }) => {
     return () => clearInterval(pollInterval);
   }, [hasPendingRequests, userId, showNotification]);
 
-  // --- Socket Listener for Live Results Reveal, Approvals & Invites ---
+  // --- Realtime Listener for Live Results Reveal (Supabase Broadcast primary, Socket.IO fallback) ---
   useEffect(() => {
-    if (!socket) return;
-
-    // Listen for global tournament result reveal event
     const handleResultsRevealed = (payload: { tournamentId: string; resultsRevealed: boolean }) => {
       loadTournaments(true);
 
-      // If user is currently waiting on this tournament's holding screen
       if (awaitingTournamentRef.current?.tournamentId === payload.tournamentId && payload.resultsRevealed) {
         setIsRevealedUnlock(true);
         confetti({
@@ -269,6 +266,16 @@ const Tournaments: React.FC<{ userId?: string }> = ({ userId }) => {
         showNotification('success', 'The Tournament Master has revealed the official results!');
       }
     };
+
+    if (isRealtimeEnabled()) {
+      const targetId = awaitingTournament?.tournamentId;
+      if (!targetId) return;
+      return subscribeBroadcast(`tournament:${targetId}`, {
+        tournament_results_revealed: handleResultsRevealed
+      });
+    }
+
+    if (!socket) return;
 
     // Listen for join request approval status update
     const handleRequestStatus = (payload: { tournamentId: string; status: string; userId?: string; tournamentName?: string }) => {
@@ -318,7 +325,7 @@ const Tournaments: React.FC<{ userId?: string }> = ({ userId }) => {
       socket.off('tournament_requests_updated', handleRequestsUpdated);
       socket.off('new_notification', handleNewNotification);
     };
-  }, [socket, userId, loadTournaments, showNotification]);
+  }, [socket, userId, awaitingTournament?.tournamentId, loadTournaments, showNotification]);
 
   // Periodic polling for awaiting holding screen (fallback if sockets are off)
   useEffect(() => {

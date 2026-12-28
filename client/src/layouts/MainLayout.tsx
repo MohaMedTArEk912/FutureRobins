@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { LayoutDashboard } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
+import { isRealtimeEnabled, subscribeBroadcast } from '../lib/realtime';
 import { useNotification } from '../context/NotificationContext';
 import { useOptionalAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -156,10 +157,10 @@ const MainLayout: React.FC = () => {
         prefetchPrimaryRoutes([...paths, '/profile']);
     }, [primaryItems]);
 
-    // Socket Listeners (Global)
+    // Realtime Listeners (Global)
+    // With Supabase Realtime, only immediate interactive invites (game_invite, classroom_invite_received)
+    // use realtime push; async notifications stay on REST / NotificationCenter polling.
     useEffect(() => {
-        if (!socket) return;
-
         const handleInvite = (invite: { fromId: string; fromName: string; quizId: string; roomId: string }) => {
             setGameInvite(invite);
             showNotification('info', tx(`${invite.fromName} challenged you to a quiz!`, `${invite.fromName} اتحداك في كويز مباشر!`), {
@@ -194,6 +195,16 @@ const MainLayout: React.FC = () => {
                 }
             });
         };
+
+        if (isRealtimeEnabled()) {
+            if (!currentUser?.userId) return;
+            return subscribeBroadcast(`user:${currentUser.userId}`, {
+                game_invite: handleInvite,
+                classroom_invite_received: handleClassroomInvite
+            });
+        }
+
+        if (!socket) return;
 
         const handleHomeworkAlert = (alert: { title?: string; message?: string; link?: string; className?: string }) => {
             showNotification('warning', alert.message || tx('You have pending homework to complete!', 'عندك واجب لسه مخلصش!'), {

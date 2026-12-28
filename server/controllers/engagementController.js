@@ -18,6 +18,7 @@ import { completeSpecificModule } from '../services/progressService.js';
 import { evaluateSubmission, getPassThreshold } from '../services/compilerEvaluationService.js';
 import { generateThreeTierChallenges } from '../services/dailyChallengeAiService.js';
 import { syncClanXp } from '../utils/xpSync.js';
+import { emitRealtimeBackground } from '../utils/realtimeBroadcast.js';
 import { enforceQuizShuffleFlags } from '../utils/shuffle.js';
 
 // --- Daily Compiler Challenge ---
@@ -1556,14 +1557,17 @@ export const revealTournamentResults = async (req, res) => {
 
     if (!t) return res.status(404).json({ message: 'Tournament not found' });
 
+    const revealPayload = {
+      tournamentId: id,
+      resultsRevealed: revealed,
+      revealedAt: t.revealedAt
+    };
+    emitRealtimeBackground(`tournament:${id}`, 'tournament_results_revealed', revealPayload);
+
     // Emit socket event to all students in the tournament room
     const io = req.app.get('io');
     if (io) {
-      io.to(`tournament_${id}`).emit('tournament_results_revealed', {
-        tournamentId: id,
-        resultsRevealed: revealed,
-        revealedAt: t.revealedAt
-      });
+      io.to(`tournament_${id}`).emit('tournament_results_revealed', revealPayload);
     }
 
     res.json({
@@ -1675,7 +1679,9 @@ export const recordTournamentHeartbeat = async (req, res) => {
       { upsert: true }
     );
 
-    // Relay to admin live proctoring room via socket
+    // Relay to admin live proctoring room via Supabase Realtime & local Socket.IO
+    emitRealtimeBackground(`tournament_admin:${id}`, 'tournament_live_update', sessionData);
+
     const io = req.app.get('io');
     if (io) {
       io.to(`tournament_admin_${id}`).emit('tournament_live_update', sessionData);

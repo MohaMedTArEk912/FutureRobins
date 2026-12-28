@@ -40,6 +40,7 @@ import MathRenderer from '../common/MathRenderer';
 import FlexibleDateTimePicker from './FlexibleDateTimePicker';
 import TournamentInviteModal from '../engage/TournamentInviteModal';
 import { useSocket } from '../../context/SocketContext';
+import { isRealtimeEnabled, subscribeBroadcast } from '../../lib/realtime';
 import { useTheme } from '../../context/ThemeContext';
 import { formatLocalizedTournamentDateTime, getUserTimezoneInfo } from '../../utils/timezoneUtils';
 import type {
@@ -285,10 +286,8 @@ const TournamentManagement: React.FC<TournamentManagementProps> = ({
         };
     }, [socket]);
 
-    // Global Admin Socket listeners for tournament events
+    // Global Admin Realtime listeners for tournament events (Supabase Broadcast primary, Socket.IO fallback)
     useEffect(() => {
-        if (!socket) return;
-
         const handleLiveUpdate = (session: TournamentLiveSession) => {
             setLiveSessions(prev => {
                 const existingIndex = prev.findIndex(s => s.userId === session.userId);
@@ -319,6 +318,17 @@ const TournamentManagement: React.FC<TournamentManagementProps> = ({
             }
         };
 
+        if (isRealtimeEnabled()) {
+            const activeId = activeTournament?.tournamentId;
+            if (!activeId) return;
+            return subscribeBroadcast(`tournament_admin:${activeId}`, {
+                tournament_live_update: handleLiveUpdate,
+                tournament_student_submitted: handleStudentSubmitted
+            });
+        }
+
+        if (!socket) return;
+
         socket.on('tournament_live_update', handleLiveUpdate);
         socket.on('tournament_join_requested', handleJoinRequested);
         socket.on('tournament_requests_updated', handleRequestsUpdated);
@@ -330,7 +340,7 @@ const TournamentManagement: React.FC<TournamentManagementProps> = ({
             socket.off('tournament_requests_updated', handleRequestsUpdated);
             socket.off('tournament_student_submitted', handleStudentSubmitted);
         };
-    }, [socket, loadTournaments, loadLiveRoom]);
+    }, [socket, activeTournament?.tournamentId, loadTournaments, loadLiveRoom]);
 
     // --- Load Leaderboard for Control Center ---
     const loadLeaderboard = useCallback(async (tournamentId: string) => {

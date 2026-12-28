@@ -17,6 +17,7 @@ import { api } from '../../lib/api';
 import { useNotification } from '../../context/NotificationContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useSocket } from '../../context/SocketContext';
+import { isRealtimeEnabled, subscribeBroadcast } from '../../lib/realtime';
 import Avatar from '../Avatar';
 import { PresentationModePlayer } from '../presentation/PresentationModePlayer';
 import { TRAVELO_PART2_DECK } from '../../constants/traveloSlideDeck';
@@ -108,9 +109,9 @@ export const ClassCurriculumSection: React.FC<ClassCurriculumSectionProps> = ({
         loadData();
     }, [clan.clanId, clan.trackId, presentationsRefreshKey, loadData]);
 
-    // Real-time socket updates for session finish & live presentations
+    // Real-time updates for session finish & live presentations
     useEffect(() => {
-        if (!socket || !clan.clanId) return;
+        if (!clan.clanId) return;
 
         const handleSessionUpdated = () => {
             loadData();
@@ -126,6 +127,16 @@ export const ClassCurriculumSection: React.FC<ClassCurriculumSectionProps> = ({
                 setLivePresentationId(null);
             }
         };
+
+        if (isRealtimeEnabled()) {
+            return subscribeBroadcast(`clan:${clan.clanId}`, {
+                class_session_updated: handleSessionUpdated,
+                live_presentation_started: handlePresStarted,
+                live_presentation_ended: handlePresEnded
+            });
+        }
+
+        if (!socket) return;
 
         socket.on('class_session_updated', handleSessionUpdated);
         socket.on('live_presentation_started', handlePresStarted);

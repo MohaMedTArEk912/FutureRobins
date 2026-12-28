@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '../../lib/api';
 import { useSocket } from '../../context/SocketContext';
+import { isRealtimeEnabled, subscribeBroadcast } from '../../lib/realtime';
 import type { ClassroomRoomState } from '../../types';
 
 interface UseClassroomSyncOptions {
@@ -18,10 +19,11 @@ export function useClassroomSync({
     onRoomClosed,
     onTimerExpired
 }: UseClassroomSyncOptions) {
-    const { socket, connected } = useSocket();
+    const { socket, connected, realtimeMode } = useSocket();
     const [room, setRoom] = useState<ClassroomRoomState | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [timeLeft, setTimeLeft] = useState<number>(25);
+    const [channelSubscribed, setChannelSubscribed] = useState<boolean>(false);
 
     const versionRef = useRef<number>(0);
     const prevRoomRef = useRef<ClassroomRoomState | null>(null);
@@ -57,12 +59,11 @@ export function useClassroomSync({
         onRoomUpdateRef.current?.(nextRoom, previous);
     }, []);
 
-    // Socket push listener
+    // Realtime push listener (Supabase Broadcast primary, local Socket.IO fallback)
     useEffect(() => {
-        if (!enabled || !pin || !socket) return;
+        if (!enabled || !pin) return;
 
         const cleanPin = pin.trim();
-        socket.emit('subscribe_classroom', { pin: cleanPin });
 
         const handleUpdate = (incoming: ClassroomRoomState) => {
             if (incoming?.pin === cleanPin) {
@@ -75,6 +76,24 @@ export function useClassroomSync({
             }
         };
 
+        if (isRealtimeEnabled()) {
+            const unsubscribe = subscribeBroadcast(
+                `classroom:${cleanPin}`,
+                {
+                    classroom_room_update: handleUpdate,
+                    classroom_room_closed: handleClosed
+                },
+                (status) => setChannelSubscribed(status === 'SUBSCRIBED')
+            );
+            return () => {
+                unsubscribe();
+                setChannelSubscribed(false);
+            };
+        }
+
+        if (!socket) return;
+
+        socket.emit('subscribe_classroom', { pin: cleanPin });
         socket.on('classroom_room_update', handleUpdate);
         socket.on('classroom_room_closed', handleClosed);
 
@@ -84,12 +103,17 @@ export function useClassroomSync({
         };
     }, [enabled, pin, socket, applyRoom]);
 
-    // Resilient HTTP polling fallback (works on Vercel serverless and when WebSockets drop)
+    // Resilient HTTP polling fallback: 15s safety heartbeat when Supabase Realtime is active, 1.2s fallback if disconnected
     useEffect(() => {
         if (!enabled || !pin) return;
         let cancelled = false;
         const cleanPin = pin.trim();
-        const intervalMs = connected ? 2200 : 1000;
+        const isLivePushConnected = (realtimeMode === 'supabase' && channelSubscribed) || (realtimeMode === 'socket' && connected);
+        const intervalMs = realtimeMode === 'supabase' && channelSubscribed
+            ? 15000
+            : isLivePushConnected
+                ? 2200
+                : 1200;
 
         const poll = async () => {
             try {
@@ -120,7 +144,7 @@ export function useClassroomSync({
             cancelled = true;
             clearInterval(timer);
         };
-    }, [enabled, pin, connected, applyRoom]);
+    }, [enabled, pin, connected, realtimeMode, channelSubscribed, applyRoom]);
 
     // Synchronized server-anchored countdown timer during active question
     useEffect(() => {
@@ -166,6 +190,6 @@ export function useClassroomSync({
         resetSync,
         error,
         timeLeft: room?.gameState === 'question' ? timeLeft : (room?.questionTimeSec ?? 25),
-        socketConnected: connected
+        socketConnected: (realtimeMode === 'supabase' && channelSubscribed) || connected
     };
 }

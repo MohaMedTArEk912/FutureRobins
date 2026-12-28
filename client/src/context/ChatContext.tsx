@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from 'react';
 import { useSocket } from './SocketContext';
+import { isRealtimeEnabled, sendBroadcast, subscribeBroadcast } from '../lib/realtime';
 import { useAuth } from './AuthContext';
 import { useData } from './DataContext';
 import { api } from '../lib/api';
@@ -67,7 +68,7 @@ export const useChat = () => {
 
 export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const { currentUser } = useAuth();
-    const { socket, connected } = useSocket();
+    const { socket, connected, realtimeMode, onlineUsers } = useSocket();
     const { allUsers } = useData();
     const currentUserId = currentUser?.userId;
     const currentUserClanId = currentUser?.clanId;
@@ -154,8 +155,9 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         });
     }, [loadClan]);
 
-    // Join clan room and user room via socket
+    // Join clan room and user room via socket (local fallback)
     useEffect(() => {
+        if (realtimeMode === 'supabase') return;
         if (!socket || !connected || !currentUser?.userId) return;
 
         socket.emit('join_user', currentUser.userId);
@@ -203,12 +205,10 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             socket.off('user_online', handleUserOnline);
             socket.off('user_offline', handleUserOffline);
         };
-    }, [socket, connected, currentUser?.userId, currentUser?.clanId, currentUser?.friends]);
+    }, [realtimeMode, socket, connected, currentUser?.userId, currentUser?.clanId, currentUser?.friends]);
 
-    // Socket: Handle incoming Clan Messages
+    // Realtime: Handle incoming Clan Messages (Supabase Broadcast primary, Socket.IO fallback)
     useEffect(() => {
-        if (!socket || !connected) return;
-
         const handleNewClanMessage = (msg: ClanChatMessage) => {
             setClanMessages(prev => {
                 const filtered = prev.filter(m => !(m.id.startsWith('temp_') && m.senderId === msg.senderId && m.content === msg.content));
@@ -216,7 +216,6 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 return [...filtered, msg];
             });
 
-            // If chat is open on clan tab, mark as read; else increment unread
             if (!isOpen || activeTab !== 'clan') {
                 setUnreadClanCount(c => c + 1);
             }
@@ -230,6 +229,17 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             setClanMessages(prev => prev.filter(m => m.id !== messageId));
         };
 
+        if (isRealtimeEnabled()) {
+            if (!currentUserClanId) return;
+            return subscribeBroadcast(`clan:${currentUserClanId}`, {
+                new_clan_message: handleNewClanMessage,
+                clan_message_edited: handleClanMessageEdited,
+                clan_message_deleted: handleClanMessageDeleted
+            });
+        }
+
+        if (!socket || !connected) return;
+
         socket.on('new_clan_message', handleNewClanMessage);
         socket.on('clan_message_edited', handleClanMessageEdited);
         socket.on('clan_message_deleted', handleClanMessageDeleted);
@@ -239,11 +249,11 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             socket.off('clan_message_edited', handleClanMessageEdited);
             socket.off('clan_message_deleted', handleClanMessageDeleted);
         };
-    }, [socket, connected, isOpen, activeTab]);
+    }, [socket, connected, currentUserClanId, isOpen, activeTab]);
 
-    // Socket: Handle incoming Direct Messages
+    // Realtime: Handle incoming Direct Messages (Supabase Broadcast primary, Socket.IO fallback)
     useEffect(() => {
-        if (!socket || !connected || !currentUser?.userId) return;
+        if (!currentUser?.userId) return;
 
         const handleNewDirectMessage = (msg: EnrichedDirectMessage) => {
             const otherUserId = msg.senderId === currentUser.userId ? msg.receiverId : msg.senderId;
@@ -257,7 +267,6 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 return updatedMap;
             });
 
-            // If not actively viewing this friend's conversation, increment unread count
             const isViewing = isOpen && activeTab === 'direct' && activeFriend?.userId === otherUserId;
             if (!isViewing && msg.senderId !== currentUser.userId) {
                 setUnreadByFriend(prev => ({
@@ -266,6 +275,14 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 }));
             }
         };
+
+        if (isRealtimeEnabled()) {
+            return subscribeBroadcast(`user:${currentUser.userId}`, {
+                new_direct_message: handleNewDirectMessage
+            });
+        }
+
+        if (!socket || !connected) return;
 
         socket.on('new_direct_message', handleNewDirectMessage);
 
@@ -380,8 +397,10 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             return updated;
         });
 
-        // Broadcast through socket
-        if (socket && connected) {
+        // Broadcast through Supabase Realtime or local Socket.IO
+        if (isRealtimeEnabled()) {
+            void sendBroadcast(`user:${receiverId}`, 'new_direct_message', newMsg as unknown as Record<string, unknown>);
+        } else if (socket && connected) {
             socket.emit('send_direct_message', newMsg);
         }
     }, [currentUserId, currentUserName, socket, connected, saveDirectMessagesToStorage]);
@@ -461,6 +480,8 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         return unreadClanCount + dmsUnread;
     }, [unreadClanCount, unreadByFriend]);
 
+    const effectiveOnlineUserIds = realtimeMode === 'supabase' ? onlineUsers : onlineUserIds;
+
     return (
         <ChatContext.Provider
             value={{
@@ -473,7 +494,7 @@ export const ChatProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 clanMessages,
                 directMessages,
                 clan,
-                onlineUserIds,
+                onlineUserIds: effectiveOnlineUserIds,
                 returnToLabel,
                 pendingBuddyPrompt,
                 openChat,
