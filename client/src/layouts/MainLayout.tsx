@@ -107,7 +107,7 @@ const AppShellFrame: React.FC<{
                         />
                         <SpatialRouteStage
                             axis="x"
-                            className={`relative z-10 flex flex-col ${isPwaStandalone ? 'flex-1 pb-24 pb-safe xl:pb-8' : ''}`}
+                            className={`relative z-10 flex flex-col ${isPwaStandalone ? 'flex-1 pwa-bottom-clearance' : ''}`}
                         />
                         {!isPwaStandalone && <Footer />}
                         <BottomNav />

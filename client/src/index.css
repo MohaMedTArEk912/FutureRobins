@@ -88,7 +88,7 @@ html {
   scroll-behavior: smooth;
   font-family: var(--font-sans);
   text-rendering: optimizeLegibility;
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100vw;
   width: 100%;
 }
@@ -97,7 +97,7 @@ body {
   background-color: var(--color-background-light);
   color: var(--color-text-light);
   transition: background-color 0.25s ease, color 0.25s ease;
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100vw;
   width: 100%;
   position: relative;
@@ -105,7 +105,7 @@ body {
 }
 
 #root {
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100%;
   width: 100%;
   min-height: 100dvh;
@@ -385,9 +385,60 @@ html.pwa-standalone .pwa-bottom-nav {
   padding-bottom: max(env(safe-area-inset-bottom, 0px), 6px);
 }
 
+/* Guaranteed bottom clearance above fixed BottomNav + home indicator in PWA mode */
+.pwa-bottom-clearance {
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 1280px) {
+  .pwa-bottom-clearance {
+    padding-bottom: 2.5rem;
+  }
+}
+
 /* Hide any legacy website footer immediately pre-hydration in standalone mode */
 html.pwa-standalone .noir-footer {
   display: none !important;
+}
+
+/* Mobile PWA Native Edge-to-Edge App Canvas (eliminates "box inside a box inside a dotted web page") */
+@media (max-width: 767px) {
+  html.pwa-standalone.bento,
+  html.pwa-standalone[data-theme="bento"],
+  html.pwa-standalone.bento body,
+  html.pwa-standalone[data-theme="bento"] body {
+    background-color: #ffffff !important;
+    background-image: none !important;
+  }
+
+  html.pwa-standalone.dark,
+  html.pwa-standalone[data-theme="dark"],
+  html.pwa-standalone.dark body,
+  html.pwa-standalone[data-theme="dark"] body {
+    background-color: #0a0908 !important;
+  }
+
+  /* Flatten oversized outer page-wrapper cards into full-bleed native app sections (never affect dialogs/modals) */
+  html.pwa-standalone main :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
+    margin-left: -1rem;
+    margin-right: -1rem;
+    border-radius: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 0 !important;
+    box-shadow: none !important;
+  }
+
+  html.pwa-standalone main :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface):not(.app-dialog-panel):not(.pwa-edge-list) {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+  }
+
+  html.pwa-standalone.bento main :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
+    background-color: #ffffff !important;
+  }
+
+  html.pwa-standalone.dark main :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
+    background-color: transparent !important;
+  }
 }
 
 /* Desktop PWA Window Controls Overlay (WCO) draggable titlebar integration */

@@ -811,7 +811,7 @@ const Tournaments: React.FC<{ userId?: string }> = ({ userId }) => {
                 <div
                   key={tournament.tournamentId}
                   id={`tournament-card-${tournament.tournamentId}`}
-                  className={`group relative rounded-[2.5rem] p-8 transition-all duration-300 hover:-translate-y-1 overflow-hidden flex flex-col justify-between ${
+                  className={`pwa-edge-surface group relative rounded-[2.5rem] p-8 transition-all duration-300 hover:-translate-y-1 overflow-hidden flex flex-col justify-between ${
                     isBento
                       ? `text-black border-3 border-black shadow-[5px_5px_0px_#000] hover:shadow-[7px_7px_0px_#000] ${
                           isCompleted

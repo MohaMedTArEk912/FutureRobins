@@ -338,7 +338,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ users, currentUser, onBack })
                                 )}
 
                                 {/* Leaderboard List */}
-                                <div className={`rounded-3xl overflow-hidden transition-all ${
+                                <div className={`pwa-edge-list rounded-3xl overflow-hidden transition-all ${
                                     isBento
                                         ? 'bg-white text-black border-3 border-black shadow-[6px_6px_0px_#000]'
                                         : 'glass-card border border-slate-200/80 dark:border-white/10 shadow-sm'
@@ -530,7 +530,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ users, currentUser, onBack })
                                 </div>
 
                                 {/* Clan Rankings Table */}
-                                <div className={`rounded-3xl overflow-hidden transition-all ${
+                                <div className={`pwa-edge-list rounded-3xl overflow-hidden transition-all ${
                                     isBento
                                         ? 'bg-white text-black border-3 border-black shadow-[6px_6px_0px_#000]'
                                         : 'glass-card border border-slate-200/80 dark:border-white/10 shadow-sm'

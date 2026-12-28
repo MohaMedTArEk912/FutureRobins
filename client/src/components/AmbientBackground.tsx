@@ -2,6 +2,7 @@ import React from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { useSecretGame } from '../context/SecretGameContext';
 import { NoirGeometricSnakeCanvas } from './NoirGeometricSnakeCanvas';
+import { usePwaStandalone } from '../hooks/usePwaStandalone';
 
 const NOIR_STAGE_GRAIN =
     "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23s)' opacity='0.06'/%3E%3C/svg%3E\")";
@@ -9,6 +10,7 @@ const NOIR_STAGE_GRAIN =
 export const AmbientBackground: React.FC = React.memo(() => {
     const { isBento } = useTheme();
     const { activeGame, phase } = useSecretGame();
+    const { isPwaStandalone } = usePwaStandalone();
     const pauseBentoShapes = activeGame === 'bento-arcade' && phase === 'active';
     const pauseNoirSnake = activeGame === 'noir-snake' && phase === 'active';
 
@@ -23,9 +25,9 @@ export const AmbientBackground: React.FC = React.memo(() => {
             aria-hidden="true"
         >
             {isBento ? (
-                /* Bento Mode: Solid floating geometric shapes (zero gradients), smoothly hidden once Bento Arcade is active */
+                /* Bento Mode: Solid floating geometric shapes (hidden on mobile PWA for clean edge-to-edge app canvas) */
                 pauseBentoShapes ? null : (
-                <>
+                <div className={isPwaStandalone ? 'hidden md:block' : undefined}>
                     {/* Top-left cluster */}
                     <div className="absolute top-[6%] left-[4%] w-10 h-10 bg-[#fde047] border-[2.5px] border-black rounded-xl shadow-[3px_3px_0px_#000] rotate-12 animate-[float_6s_ease-in-out_infinite]" />
                     <div className="absolute top-[14%] left-[8%] w-4 h-4 bg-black rounded-full" />
@@ -53,7 +55,7 @@ export const AmbientBackground: React.FC = React.memo(() => {
                     <div className="absolute top-[28%] left-[15%] w-3 h-3 bg-black rounded-full opacity-40" />
                     <div className="absolute top-[70%] right-[15%] w-3 h-3 bg-black rounded-full opacity-40" />
                     <div className="absolute top-[85%] left-[45%] w-4 h-4 bg-[#fde047] border-[2px] border-black rounded-full shadow-[2px_2px_0px_#000] animate-[float_10s_ease-in-out_infinite_4s]" />
-                </>
+                </div>
                 )
             ) : (
                 /* Noir Studio Dark Mode: Tactile matte grain stage + interactive geometric orthogonal snake (zero gradients) */
