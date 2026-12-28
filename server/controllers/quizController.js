@@ -7,6 +7,13 @@ import { readdir, readFile } from 'fs/promises';
 import path from 'path';
 import crypto from 'crypto';
 
+const QUIZ_LIST_CACHE_TTL_MS = 30_000;
+const quizListCache = new Map();
+
+export const invalidateQuizListCache = () => {
+  quizListCache.clear();
+};
+
 const loadStaticQuizzes = async () => {
   const quizzesDir = path.join(process.cwd(), 'public', 'quizzes');
 
@@ -156,6 +163,17 @@ export const sanitizeQuestions = (questions, quizId = 'unknown') => {
 export const getQuizzes = async (req, res) => {
   try {
     const includeHidden = req.query.includeHidden === 'true';
+    const subjectId = req.query.subjectId ? String(req.query.subjectId) : '';
+    const cacheKey = `${includeHidden ? 'all' : 'visible'}:${subjectId}`;
+
+    const cached = quizListCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      if (!includeHidden) {
+        res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+      }
+      return res.json(cached.data);
+    }
+
     const filter = includeHidden ? {} : {
       $or: [
         { isVisible: { $ne: false } },
@@ -163,8 +181,8 @@ export const getQuizzes = async (req, res) => {
       ]
     };
 
-    if (req.query.subjectId) {
-      filter.subjectId = req.query.subjectId;
+    if (subjectId) {
+      filter.subjectId = subjectId;
     }
 
     // Fetch all quizzes including questions to show accurate question counts
@@ -202,7 +220,16 @@ export const getQuizzes = async (req, res) => {
       questions: Array.isArray(quiz.questions) ? quiz.questions : [],
       id: quiz.id || quiz._id?.toString()
     }));
-    
+
+    quizListCache.set(cacheKey, {
+      data: normalized,
+      expiresAt: Date.now() + QUIZ_LIST_CACHE_TTL_MS
+    });
+
+    if (!includeHidden) {
+      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+    }
+
     res.json(normalized);
   } catch (error) {
     console.error('❌ Error fetching quizzes:', error);
@@ -258,6 +285,7 @@ export const createQuiz = async (req, res) => {
 
     const newQuiz = new Quiz(quizData);
     await newQuiz.save();
+    invalidateQuizListCache();
     
     console.log(`✅ Quiz created: ${newQuiz.title} (${newQuiz.id})`);
 
@@ -373,6 +401,7 @@ export const importQuizzes = async (req, res) => {
     }
     
     if (results.length > 0) {
+      invalidateQuizListCache();
       const titles = results.slice(0, 3).map(q => `"${q.title}"`).join(', ') + (results.length > 3 ? ` and ${results.length - 3} more` : '');
       runInBackground(
         createAndSendNotification(req.app, {
@@ -422,6 +451,7 @@ export const updateQuiz = async (req, res) => {
     if (!updatedQuiz) {
       return res.status(404).json({ message: 'Quiz not found' });
     }
+    invalidateQuizListCache();
     
     console.log(`✅ Quiz updated: ${updatedQuiz.title} (${updatedQuiz.id})`);
     res.json(updatedQuiz);
@@ -445,6 +475,7 @@ export const deleteQuiz = async (req, res) => {
     if (!deletedQuiz) {
         return res.status(404).json({ message: 'Quiz not found' });
     }
+    invalidateQuizListCache();
     res.json({ message: 'Quiz deleted successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Error deleting quiz', error: error.message });

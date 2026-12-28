@@ -15,6 +15,7 @@ import { sendQuizResultEmail } from '../services/emailService.js';
 import { evaluateOpenAnswerWithAI } from './aiController.js';
 import { createAndSendNotification } from './notificationController.js';
 import { emitRealtimeBackground } from '../utils/realtimeBroadcast.js';
+import { runInBackground } from '../utils/vercelUtils.js';
 
 const normalizeAttemptPayload = (attemptData, user) => {
     const normalized = { ...attemptData };
@@ -67,10 +68,13 @@ export const saveAttempt = async (req, res) => {
             return res.status(400).json({ message: 'Missing required attempt fields: userId, quizId, or quizTitle' });
         }
 
-    // Validate power-ups against user inventory if user exists
-    const user = await User.findOne({ userId });
-        const normalizedAttempt = normalizeAttemptPayload(attemptData, user);
-        const powerUpsUsed = normalizedAttempt.powerUpsUsed || [];
+    // Fetch user and quiz in parallel to cut submission latency
+    const [user, quiz] = await Promise.all([
+      User.findOne({ userId }),
+      Quiz.findOne({ id: attemptData.quizId }).lean()
+    ]);
+    const normalizedAttempt = normalizeAttemptPayload(attemptData, user);
+    const powerUpsUsed = normalizedAttempt.powerUpsUsed || [];
 
     if (user && powerUpsUsed.length > 0) {
       const counts = new Map();
@@ -84,16 +88,13 @@ export const saveAttempt = async (req, res) => {
         counts.set(type, remain - 1);
       }
 
-      // persist decremented counts
+      // Decremented counts will be persisted together with XP/score in the single user.save() below
       user.powerUps = (user.powerUps || []).map(p => ({
         ...p,
         quantity: counts.get(p.type) ?? p.quantity
       }));
-      await user.save();
     }
 
-        // Fetch quiz for rewards and passing score check
-        const quiz = await Quiz.findOne({ id: normalizedAttempt.quizId }).lean();
         const passingThreshold = quiz?.passingScore ?? 70;
 
         // Server-side AI grading safety net + fallback-to-admin review detection
@@ -256,18 +257,21 @@ export const saveAttempt = async (req, res) => {
             await newAttempt.save();
 
             if (newAttempt.reviewStatus === 'pending') {
-                createAndSendNotification(req.app, {
-                    recipientId: 'all',
-                    recipientRole: 'admin',
-                    senderId: userId,
-                    senderName: normalizedAttempt.userName || userId,
-                    type: 'review_pending',
-                    title: `Manual Answer Review Needed: ${normalizedAttempt.quizTitle}`,
-                    message: `${normalizedAttempt.userName || 'A student'} submitted "${normalizedAttempt.quizTitle}" and AI grading was unavailable. Please review their written answer.`,
-                    link: '/admin?tab=reviews',
-                    skipEmail: true,
-                    metadata: { attemptId: newAttempt.attemptId, quizId: newAttempt.quizId, userId }
-                }).catch(() => {});
+                runInBackground(
+                    createAndSendNotification(req.app, {
+                        recipientId: 'all',
+                        recipientRole: 'admin',
+                        senderId: userId,
+                        senderName: normalizedAttempt.userName || userId,
+                        type: 'review_pending',
+                        title: `Manual Answer Review Needed: ${normalizedAttempt.quizTitle}`,
+                        message: `${normalizedAttempt.userName || 'A student'} submitted "${normalizedAttempt.quizTitle}" and AI grading was unavailable. Please review their written answer.`,
+                        link: '/admin?tab=reviews',
+                        skipEmail: true,
+                        metadata: { attemptId: newAttempt.attemptId, quizId: newAttempt.quizId, userId }
+                    }),
+                    'attempt-pending-review-notification'
+                );
             }
 
             // Synchronize tournament attempt if tournamentId is provided
@@ -350,7 +354,10 @@ export const saveAttempt = async (req, res) => {
             user.xp = (user.xp || 0) + xpEarned;
 
             if (user.clanId) {
-                await syncClanXp(userId, xpEarned, user.clanId);
+                runInBackground(
+                    syncClanXp(userId, xpEarned, user.clanId),
+                    `sync-clan-xp:${user.clanId}`
+                );
             }
         } else {
             // Default fallbacks if quiz not found
@@ -363,19 +370,20 @@ export const saveAttempt = async (req, res) => {
         
         await user.save();
 
-        // Evaluate achievement badges and roadmap progress to return newly unlocked badges
-        const badgeResult = await evaluateAndAwardBadges(userId, { attempt: normalizedAttempt }).catch(err => {
-            console.error('Badge evaluation error during quiz submission:', err);
-            return { newlyUnlocked: [], user };
-        });
+        // Evaluate achievement badges and roadmap progress in parallel to reduce submit latency
+        const [badgeResult] = await Promise.all([
+            evaluateAndAwardBadges(userId, { attempt: normalizedAttempt }).catch(err => {
+                console.error('Badge evaluation error during quiz submission:', err);
+                return { newlyUnlocked: [], user };
+            }),
+            normalizedAttempt.passed
+                ? updateRoadmapProgress(userId, normalizedAttempt.quizId).catch(err => {
+                    console.error('Roadmap progress sync error:', err);
+                })
+                : Promise.resolve()
+        ]);
 
-        if (normalizedAttempt.passed) {
-            await updateRoadmapProgress(userId, normalizedAttempt.quizId).catch(err => {
-                console.error('Roadmap progress sync error:', err);
-            });
-        }
-
-        const freshUser = badgeResult?.user || await User.findOne({ userId }).lean();
+        const freshUser = badgeResult?.user || user.toObject();
         const newlyUnlocked = badgeResult?.newlyUnlocked || [];
 
         res.status(201).json({

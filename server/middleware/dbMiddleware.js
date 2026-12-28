@@ -133,12 +133,12 @@ export async function connectToDatabase() {
   const isLocal = uri.includes('127.0.0.1') || uri.includes('localhost');
 
   const opts = {
-    // Under Vercel Fluid Compute / serverless scaling, keep per-instance pools small so
-    // concurrent instances never exhaust MongoDB Atlas connection limits.
-    maxPoolSize: isServerless ? Math.max(2, Number(process.env.MONGO_POOL_SIZE) || 5) : 50,
+    // Under Vercel Fluid Compute, multiple concurrent requests share one warm instance.
+    // Default to 10 connections per instance so simultaneous quiz/exam submits don't queue.
+    maxPoolSize: isServerless ? Math.max(2, Number(process.env.MONGO_POOL_SIZE) || 10) : 50,
     minPoolSize: isServerless ? 0 : 2,
-    maxConnecting: isServerless ? 2 : 5,
-    maxIdleTimeMS: isServerless ? 10000 : 60000,
+    maxConnecting: isServerless ? 4 : 5,
+    maxIdleTimeMS: isServerless ? 15000 : 60000,
     waitQueueTimeoutMS: 15000,
     // Faster timeout for local DB, ample time for Atlas cold starts
     serverSelectionTimeoutMS: isLocal ? 5000 : 25000,

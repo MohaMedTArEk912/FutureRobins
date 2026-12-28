@@ -1749,6 +1749,7 @@ export const getTournamentLeaderboard = async (req, res) => {
       attemptId: p.attemptId
     }));
 
+    res.setHeader('Cache-Control', 'private, max-age=5, stale-while-revalidate=15');
     res.json({
       resultsRevealed: true,
       revealedAt: t.revealedAt,
