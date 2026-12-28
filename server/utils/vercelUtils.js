@@ -12,7 +12,7 @@ export const runInBackground = (taskPromise, label = 'background-task') => {
     console.warn(`⚠️ [${label}] Background task error:`, err?.message || err);
   });
 
-  if (process.env.VERCEL && process.env.VERCEL_URL) {
+  if (process.env.VERCEL) {
     try {
       waitUntil(safePromise);
     } catch {

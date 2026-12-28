@@ -163,11 +163,19 @@ export const ClanHub: React.FC<ClanHubProps> = ({ user, onUpdateUser }) => {
         };
 
         if (isRealtimeEnabled()) {
-            return subscribeBroadcast(`clan:${clan.clanId}`, {
-                new_clan_message: handleNewMessage,
-                clan_message_edited: handleMessageEdited,
-                clan_message_deleted: handleMessageDeleted
-            });
+            const unsubs = [
+                subscribeBroadcast(`clan:${clan.clanId}`, {
+                    new_clan_message: handleNewMessage,
+                    clan_message_edited: handleMessageEdited,
+                    clan_message_deleted: handleMessageDeleted
+                }),
+                subscribeBroadcast(`user:${user.userId}`, {
+                    kicked_from_clan: handleKickedFromClan
+                })
+            ];
+            return () => {
+                unsubs.forEach(fn => fn());
+            };
         }
 
         if (!socket) return;
@@ -187,7 +195,7 @@ export const ClanHub: React.FC<ClanHubProps> = ({ user, onUpdateUser }) => {
             socket.off('kicked_from_clan', handleKickedFromClan);
             socket.emit('leave_clan_chat', clan.clanId);
         };
-    }, [socket, clan?.clanId, view, showNotification, onUpdateUser]);
+    }, [socket, clan?.clanId, user.userId, view, showNotification, onUpdateUser]);
 
     const handleSendMessage = useCallback(async (content: string) => {
         if (!clan?.clanId || !content.trim()) return;

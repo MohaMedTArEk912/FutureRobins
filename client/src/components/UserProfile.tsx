@@ -30,6 +30,7 @@ import { useLanguage } from '../context/LanguageContext.tsx';
 import { usePersistentShell } from '../context/PersistentShellContext';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
+import { isRealtimeEnabled, subscribeBroadcast } from '../lib/realtime';
 import Footer from './Footer';
 
 interface UserProfileProps {
@@ -330,7 +331,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ user, attempts, allUsers, onB
     }, [fetchJoinedTournaments]);
 
     useEffect(() => {
-        if (!socket || !currentUser?.userId) return;
+        if (!currentUser?.userId) return;
 
         const handleTournamentUpdate = (payload: { userId?: string }) => {
             if (payload?.userId && payload.userId !== currentUser.userId) return;
@@ -349,6 +350,32 @@ const UserProfile: React.FC<UserProfileProps> = ({ user, attempts, allUsers, onB
                 fetchJoinedTournaments();
             }
         };
+
+        if (isRealtimeEnabled()) {
+            const roleTopic = currentUser.role === 'admin'
+                ? 'role:admin'
+                : currentUser.role === 'teacher'
+                    ? 'role:teacher'
+                    : 'role:student';
+            const unsubs = [
+                subscribeBroadcast(`user:${currentUser.userId}`, {
+                    tournament_request_status: handleTournamentUpdate,
+                    tournament_results_revealed: handleTournamentUpdate,
+                    new_notification: handleTournamentInviteOrApproval
+                }),
+                subscribeBroadcast(roleTopic, {
+                    new_notification: handleTournamentInviteOrApproval
+                }),
+                subscribeBroadcast('notifications:all', {
+                    new_notification: handleTournamentInviteOrApproval
+                })
+            ];
+            return () => {
+                unsubs.forEach(fn => fn());
+            };
+        }
+
+        if (!socket) return;
 
         socket.on('tournament_request_status', handleTournamentUpdate);
         socket.on('tournament_results_revealed', handleTournamentUpdate);

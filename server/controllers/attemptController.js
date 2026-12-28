@@ -14,6 +14,7 @@ import { evaluateTextAnswer } from '../utils/textSimilarity.js';
 import { sendQuizResultEmail } from '../services/emailService.js';
 import { evaluateOpenAnswerWithAI } from './aiController.js';
 import { createAndSendNotification } from './notificationController.js';
+import { emitRealtimeBackground } from '../utils/realtimeBroadcast.js';
 
 const normalizeAttemptPayload = (attemptData, user) => {
     const normalized = { ...attemptData };
@@ -285,17 +286,19 @@ export const saveAttempt = async (req, res) => {
                             }
                         }
                     );
+                    const submittedPayload = {
+                        tournamentId: normalizedAttempt.tournamentId,
+                        userId,
+                        userName: normalizedAttempt.userName,
+                        score: newAttempt.score,
+                        percentage: newAttempt.percentage,
+                        timeTaken: newAttempt.timeTaken,
+                        submittedAt: new Date()
+                    };
+                    emitRealtimeBackground(`tournament_admin:${normalizedAttempt.tournamentId}`, 'tournament_student_submitted', submittedPayload);
                     const io = req.app.get('io');
                     if (io) {
-                        io.to(`tournament_admin_${normalizedAttempt.tournamentId}`).emit('tournament_student_submitted', {
-                            tournamentId: normalizedAttempt.tournamentId,
-                            userId,
-                            userName: normalizedAttempt.userName,
-                            score: newAttempt.score,
-                            percentage: newAttempt.percentage,
-                            timeTaken: newAttempt.timeTaken,
-                            submittedAt: new Date()
-                        });
+                        io.to(`tournament_admin_${normalizedAttempt.tournamentId}`).emit('tournament_student_submitted', submittedPayload);
                     }
                 } catch (tournErr) {
                     console.error('Failed to sync tournament attempt:', tournErr);

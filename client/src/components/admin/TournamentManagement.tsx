@@ -323,6 +323,8 @@ const TournamentManagement: React.FC<TournamentManagementProps> = ({
             if (!activeId) return;
             return subscribeBroadcast(`tournament_admin:${activeId}`, {
                 tournament_live_update: handleLiveUpdate,
+                tournament_join_requested: handleJoinRequested,
+                tournament_requests_updated: handleRequestsUpdated,
                 tournament_student_submitted: handleStudentSubmitted
             });
         }

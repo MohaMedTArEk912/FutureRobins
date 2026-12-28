@@ -1423,13 +1423,16 @@ export const requestJoinTournament = async (req, res) => {
     t.participants.push(newParticipant);
     await t.save();
 
-    // Notify admin via socket & persistent admin-scoped notification if approval is required
+    // Notify admin via Supabase Realtime & local Socket.IO
+    const joinReqPayload = {
+      tournamentId: id,
+      participant: newParticipant
+    };
+    emitRealtimeBackground(`tournament_admin:${id}`, 'tournament_join_requested', joinReqPayload);
+
     const io = req.app.get('io');
     if (io) {
-      io.to(`tournament_admin_${id}`).emit('tournament_join_requested', {
-        tournamentId: id,
-        participant: newParticipant
-      });
+      io.to(`tournament_admin_${id}`).emit('tournament_join_requested', joinReqPayload);
     }
 
     if (status === 'pending') {
@@ -1501,29 +1504,35 @@ export const manageTournamentRequest = async (req, res) => {
 
     await t.save();
 
-    // Broadcast socket updates to users
+    // Broadcast updates to users via Supabase Realtime & local Socket.IO
+    const payloadStatus = action === 'approve' ? 'approved' : (action === 'reject' ? 'rejected' : 'removed');
     const io = req.app.get('io');
-    if (io) {
-      const payloadStatus = action === 'approve' ? 'approved' : (action === 'reject' ? 'rejected' : 'removed');
-      targetUserIds.forEach(uid => {
-        const payload = {
-          tournamentId: id,
-          tournamentName: t.name,
-          userId: uid,
-          status: payloadStatus,
-          startsAt: t.startsAt,
-          endsAt: t.endsAt,
-          durationMinutes: t.durationMinutes
-        };
+    targetUserIds.forEach(uid => {
+      const payload = {
+        tournamentId: id,
+        tournamentName: t.name,
+        userId: uid,
+        status: payloadStatus,
+        startsAt: t.startsAt,
+        endsAt: t.endsAt,
+        durationMinutes: t.durationMinutes
+      };
+      emitRealtimeBackground(`user:${uid}`, 'tournament_request_status', payload);
+      emitRealtimeBackground(`tournament:${id}`, 'tournament_request_status', payload);
+      if (io) {
         io.to(uid).emit('tournament_request_status', payload);
         io.to(`tournament_${id}`).emit('tournament_request_status', payload);
         io.emit('tournament_request_status', payload); // Universal broadcast filtered client-side by userId
-      });
-      io.to(`tournament_admin_${id}`).emit('tournament_requests_updated', {
-        tournamentId: id,
-        action,
-        userIds: targetUserIds
-      });
+      }
+    });
+    const reqUpdatedPayload = {
+      tournamentId: id,
+      action,
+      userIds: targetUserIds
+    };
+    emitRealtimeBackground(`tournament_admin:${id}`, 'tournament_requests_updated', reqUpdatedPayload);
+    if (io) {
+      io.to(`tournament_admin_${id}`).emit('tournament_requests_updated', reqUpdatedPayload);
     }
 
     res.json({

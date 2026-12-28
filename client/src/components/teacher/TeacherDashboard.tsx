@@ -40,6 +40,7 @@ import type {
     ClanChatMessage
 } from '../../types';
 import { api } from '../../lib/api';
+import { isRealtimeEnabled, subscribeBroadcast } from '../../lib/realtime';
 import { useTheme } from '../../context/ThemeContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useChat } from '../../context/ChatContext';
@@ -184,6 +185,23 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             cancelled = true;
         };
     }, [syncedClan]);
+
+    // Real-time class chat sync (Supabase Realtime)
+    useEffect(() => {
+        if (!syncedClan?.clanId || !isRealtimeEnabled()) return;
+        const clanId = syncedClan.clanId;
+        return subscribeBroadcast(`clan:${clanId}`, {
+            new_clan_message: (msg: ClanChatMessage) => {
+                setChatMessages(prev => (prev.some(m => m.id === msg.id) ? prev : [...prev, msg]));
+            },
+            clan_message_edited: ({ messageId, newContent, isEdited, updatedAt }: { messageId: string; newContent: string; isEdited?: boolean; updatedAt?: string }) => {
+                setChatMessages(prev => prev.map(m => (m.id === messageId ? { ...m, content: newContent, isEdited: isEdited ?? true, updatedAt } : m)));
+            },
+            clan_message_deleted: ({ messageId }: { messageId: string }) => {
+                setChatMessages(prev => prev.filter(m => m.id !== messageId));
+            }
+        });
+    }, [syncedClan?.clanId]);
 
     const getInviteUrl = useCallback((code?: string) =>
         code && typeof window !== 'undefined' ? `${window.location.origin}/classes/join/${code}` : '', []);

@@ -267,16 +267,6 @@ const Tournaments: React.FC<{ userId?: string }> = ({ userId }) => {
       }
     };
 
-    if (isRealtimeEnabled()) {
-      const targetId = awaitingTournament?.tournamentId;
-      if (!targetId) return;
-      return subscribeBroadcast(`tournament:${targetId}`, {
-        tournament_results_revealed: handleResultsRevealed
-      });
-    }
-
-    if (!socket) return;
-
     // Listen for join request approval status update
     const handleRequestStatus = (payload: { tournamentId: string; status: string; userId?: string; tournamentName?: string }) => {
       if (payload.userId && payload.userId !== userId) return;
@@ -313,6 +303,35 @@ const Tournaments: React.FC<{ userId?: string }> = ({ userId }) => {
       if (payload.recipientId && payload.recipientId !== 'all' && payload.recipientId !== userId) return;
       loadTournaments(true);
     };
+
+    if (isRealtimeEnabled()) {
+      const unsubs: Array<() => void> = [
+        subscribeBroadcast(`user:${userId}`, {
+          tournament_request_status: handleRequestStatus,
+          new_notification: handleNewNotification
+        }),
+        subscribeBroadcast('role:student', {
+          new_notification: handleNewNotification
+        }),
+        subscribeBroadcast('notifications:all', {
+          new_notification: handleNewNotification
+        })
+      ];
+      const targetId = awaitingTournament?.tournamentId;
+      if (targetId) {
+        unsubs.push(
+          subscribeBroadcast(`tournament:${targetId}`, {
+            tournament_results_revealed: handleResultsRevealed,
+            tournament_request_status: handleRequestStatus
+          })
+        );
+      }
+      return () => {
+        unsubs.forEach(fn => fn());
+      };
+    }
+
+    if (!socket) return;
 
     socket.on('tournament_results_revealed', handleResultsRevealed);
     socket.on('tournament_request_status', handleRequestStatus);

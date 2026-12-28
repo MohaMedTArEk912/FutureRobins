@@ -12,6 +12,7 @@ import { escapeRegex } from '../utils/regexUtils.js';
 import { getSharedRuntimeCache } from '../utils/vercelUtils.js';
 import { isDemoUserId, isDemoReq, NON_DEMO_USER_FILTER, isDemoClanDoc } from '../utils/demoFilter.js';
 import { syncClanXp } from '../utils/xpSync.js';
+import { emitRealtimeBackground } from '../utils/realtimeBroadcast.js';
 
 let localLeaderboardCache = { data: null, expiresAt: 0 };
 
@@ -97,12 +98,14 @@ export const updateUser = async (req, res) => {
     }
 
     if (updates.role !== undefined) {
+      const rolePayload = {
+        userId: user.userId,
+        role: user.role
+      };
+      emitRealtimeBackground(`user:${user.userId}`, 'user_role_updated', rolePayload);
       const io = req.app?.get?.('io');
       if (io) {
-        io.to(user.userId).emit('user_role_updated', {
-          userId: user.userId,
-          role: user.role
-        });
+        io.to(user.userId).emit('user_role_updated', rolePayload);
       }
     }
 
@@ -330,8 +333,10 @@ export const sendFriendRequest = async (req, res) => {
       // and noting it. The original code used `io` from closure.
       // We will skip `io` calls in controllers for this pass and fix it in index.js by attaching io to req or global.
       
+      const friendReqPayload = { from: req.user.name, fromId: requesterId };
+      emitRealtimeBackground(`user:${targetUserId}`, 'friend_request', friendReqPayload);
       if (req.app.get('io')) {
-          req.app.get('io').to(targetUserId).emit('friend_request', { from: req.user.name, fromId: requesterId });
+          req.app.get('io').to(targetUserId).emit('friend_request', friendReqPayload);
       }
   
       res.json({ message: 'Friend request sent' });
@@ -360,11 +365,13 @@ export const respondToFriendRequest = async (req, res) => {
           sender.friends.push(user.userId);
           await sender.save();
           
+          const acceptedPayload = {
+            userName: user.name,
+            userId: user.userId
+          };
+          emitRealtimeBackground(`user:${fromUserId}`, 'friend_request_accepted', acceptedPayload);
           if (req.app.get('io')) {
-             req.app.get('io').to(fromUserId).emit('friend_request_accepted', {
-                userName: user.name,
-                userId: user.userId
-             });
+             req.app.get('io').to(fromUserId).emit('friend_request_accepted', acceptedPayload);
           }
         }
       } else {

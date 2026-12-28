@@ -196,16 +196,6 @@ const MainLayout: React.FC = () => {
             });
         };
 
-        if (isRealtimeEnabled()) {
-            if (!currentUser?.userId) return;
-            return subscribeBroadcast(`user:${currentUser.userId}`, {
-                game_invite: handleInvite,
-                classroom_invite_received: handleClassroomInvite
-            });
-        }
-
-        if (!socket) return;
-
         const handleHomeworkAlert = (alert: { title?: string; message?: string; link?: string; className?: string }) => {
             showNotification('warning', alert.message || tx('You have pending homework to complete!', 'عندك واجب لسه مخلصش!'), {
                 title: alert.title || tx('📚 Homework Reminder', '📚 تذكير بالواجب'),
@@ -289,6 +279,37 @@ const MainLayout: React.FC = () => {
                 );
             }
         };
+
+        if (isRealtimeEnabled()) {
+            if (!currentUser?.userId) return;
+            const roleTopic = currentUser.role === 'admin'
+                ? 'role:admin'
+                : currentUser.role === 'teacher'
+                    ? 'role:teacher'
+                    : 'role:student';
+            const unsubs = [
+                subscribeBroadcast(`user:${currentUser.userId}`, {
+                    game_invite: handleInvite,
+                    classroom_invite_received: handleClassroomInvite,
+                    homework_alert: handleHomeworkAlert,
+                    class_invite_received: handleClassInvite,
+                    user_role_updated: handleRoleUpdated,
+                    new_notification: handleNewNotification,
+                    tournament_request_status: handleTournamentRequestStatus
+                }),
+                subscribeBroadcast(roleTopic, {
+                    new_notification: handleNewNotification
+                }),
+                subscribeBroadcast('notifications:all', {
+                    new_notification: handleNewNotification
+                })
+            ];
+            return () => {
+                unsubs.forEach(fn => fn());
+            };
+        }
+
+        if (!socket) return;
 
         socket.on('game_invite', handleInvite);
         socket.on('classroom_invite_received', handleClassroomInvite);

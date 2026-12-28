@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { useNavigate } from 'react-router-dom';
 import { useSocket } from '../context/SocketContext';
+import { isRealtimeEnabled, sendBroadcast, subscribeBroadcast } from '../lib/realtime';
 import { useNotification } from '../context/NotificationContext';
 import { api } from '../lib/api';
 import type { ChallengeData } from '../types';
@@ -39,7 +40,51 @@ const SocialPage: React.FC = () => {
         if (!selectedFriendId || !currentUser) return;
 
         if (challengeType === 'live') {
-            if (socket && connected) {
+            if (isRealtimeEnabled()) {
+                const roomId = `room_${currentUser.userId}_${selectedFriendId}_${Date.now()}`;
+                const quizTitle = availableQuizzes.find(q => q.id === quizId)?.title || tx('Quiz Challenge', 'تحدي كويز');
+                const opponent = allUsers.find(u => u.userId === selectedFriendId);
+
+                void sendBroadcast(`user:${selectedFriendId}`, 'game_invite', {
+                    fromId: currentUser.userId,
+                    fromName: currentUser.name,
+                    quizId,
+                    roomId
+                });
+                void sendBroadcast(`user:${selectedFriendId}`, 'new_direct_message', {
+                    id: crypto.randomUUID(),
+                    senderId: currentUser.userId,
+                    senderName: currentUser.name,
+                    receiverId: selectedFriendId,
+                    content: tx('I challenged you to a duel!', 'بتحداك في جولة لايف!'),
+                    type: 'challenge',
+                    challengeData: {
+                        quizId,
+                        quizTitle,
+                        roomId
+                    },
+                    createdAt: new Date().toISOString(),
+                    isRead: false
+                });
+
+                if (window.__pendingChallengeCallback) {
+                    window.__pendingChallengeCallback(quizId, quizTitle);
+                    delete window.__pendingChallengeCallback;
+                }
+
+                showNotification('success', tx('Challenge sent! Waiting for opponent...', 'التحدي اتبعت! مستنيين المنافس...'));
+                navigate('/game/vs', {
+                    state: {
+                        quizId,
+                        opponent: {
+                            id: selectedFriendId,
+                            name: opponent?.name || tx('Opponent', 'المنافس'),
+                            avatar: opponent?.avatar
+                        },
+                        roomId
+                    }
+                });
+            } else if (socket && connected) {
                 // Listen for the room creation confirmation to join immediately (optional, or just navigate)
                 // Actually, the server now emits 'challenge_created' to sender. 
                 // We should assume we go to the game page in "waiting" mode.
@@ -131,9 +176,9 @@ const SocialPage: React.FC = () => {
         setChallengeType(null);
     };
 
-    // Listen for live invites
+    // Listen for live invites (Supabase Realtime primary, Socket.IO fallback)
     React.useEffect(() => {
-        if (!socket || !userId) return;
+        if (!userId) return;
 
         const handleInvite = (data: { fromId: string, fromName: string, quizId: string, roomId: string }) => {
             const newChallenge: ChallengeData = {
@@ -151,6 +196,14 @@ const SocialPage: React.FC = () => {
             setLiveChallenges(prev => [...prev, newChallenge]);
             showNotification('success', tx(`Live challenge received from ${data.fromName}!`, `وصلك تحدي لايف من ${data.fromName}!`));
         };
+
+        if (isRealtimeEnabled()) {
+            return subscribeBroadcast(`user:${userId}`, {
+                game_invite: handleInvite
+            });
+        }
+
+        if (!socket) return;
 
         socket.on('game_invite', handleInvite);
         return () => {

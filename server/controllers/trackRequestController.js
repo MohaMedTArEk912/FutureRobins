@@ -4,6 +4,7 @@ import { Subject } from '../models/Subject.js';
 import { createAndSendNotification } from './notificationController.js';
 import crypto from 'crypto';
 import { sendTrackApprovalEmail, sendTrackRejectionEmail } from '../services/emailService.js';
+import { emitRealtimeBackground } from '../utils/realtimeBroadcast.js';
 
 /**
  * Select initial track for a user upon first login / onboarding
@@ -134,15 +135,18 @@ export const createTrackRequest = async (req, res) => {
       metadata: { requestId: newRequest.requestId, subjectId: subjectIdStr, userId }
     });
 
+    const createdPayload = {
+      requestId: newRequest.requestId,
+      userId: newRequest.userId,
+      userName: newRequest.userName,
+      subjectTitle: newRequest.subjectTitle,
+      requestedAt: newRequest.requestedAt
+    };
+    emitRealtimeBackground('role:admin', 'track_request_created', createdPayload);
+
     const io = req.app.get('io');
     if (io) {
-      io.to('role:admin').emit('track_request_created', {
-        requestId: newRequest.requestId,
-        userId: newRequest.userId,
-        userName: newRequest.userName,
-        subjectTitle: newRequest.subjectTitle,
-        requestedAt: newRequest.requestedAt
-      });
+      io.to('role:admin').emit('track_request_created', createdPayload);
     }
 
     res.status(201).json({
@@ -209,17 +213,20 @@ export const reRequestTrackAccess = async (req, res) => {
       metadata: { requestId: request.requestId, subjectId: request.subjectId, userId }
     });
 
+    const reRequestPayload = {
+      requestId: request.requestId,
+      userId: request.userId,
+      userName: request.userName,
+      subjectTitle: request.subjectTitle,
+      requestedAt: request.requestedAt,
+      isReRequest: true,
+      reRequestNote: noteText
+    };
+    emitRealtimeBackground('role:admin', 'track_request_created', reRequestPayload);
+
     const io = req.app.get('io');
     if (io) {
-      io.to('role:admin').emit('track_request_created', {
-        requestId: request.requestId,
-        userId: request.userId,
-        userName: request.userName,
-        subjectTitle: request.subjectTitle,
-        requestedAt: request.requestedAt,
-        isReRequest: true,
-        reRequestNote: noteText
-      });
+      io.to('role:admin').emit('track_request_created', reRequestPayload);
     }
 
     res.json({
@@ -325,15 +332,18 @@ export const approveTrackRequest = async (req, res) => {
         metadata: { subjectId: request.subjectId, requestId: request.requestId }
       });
 
+      const approvedPayload = {
+        requestId: request.requestId,
+        subjectId: request.subjectId,
+        subjectTitle: request.subjectTitle,
+        adminNote: request.adminNote
+      };
+      emitRealtimeBackground(`user:${request.userId}`, 'track_request_approved', approvedPayload);
+
       // Emit socket event to user if online
       const io = req.app.get('io');
       if (io) {
-        io.to(request.userId).emit('track_request_approved', {
-          requestId: request.requestId,
-          subjectId: request.subjectId,
-          subjectTitle: request.subjectTitle,
-          adminNote: request.adminNote
-        });
+        io.to(request.userId).emit('track_request_approved', approvedPayload);
       }
     }
 
@@ -396,15 +406,18 @@ export const rejectTrackRequest = async (req, res) => {
       metadata: { subjectId: request.subjectId, requestId: request.requestId }
     });
 
+    const rejectedPayload = {
+      requestId: request.requestId,
+      subjectId: request.subjectId,
+      subjectTitle: request.subjectTitle,
+      adminNote: request.adminNote
+    };
+    emitRealtimeBackground(`user:${request.userId}`, 'track_request_rejected', rejectedPayload);
+
     // Emit socket event to user
     const io = req.app.get('io');
     if (io) {
-      io.to(request.userId).emit('track_request_rejected', {
-        requestId: request.requestId,
-        subjectId: request.subjectId,
-        subjectTitle: request.subjectTitle,
-        adminNote: request.adminNote
-      });
+      io.to(request.userId).emit('track_request_rejected', rejectedPayload);
     }
 
     res.json({
@@ -444,13 +457,16 @@ export const updateUserUnlockedTracks = async (req, res) => {
 
     await user.save();
 
+    const tracksPayload = {
+      unlockedTracks: user.unlockedTracks,
+      primaryTrackId: user.primaryTrackId
+    };
+    emitRealtimeBackground(`user:${userId}`, 'tracks_updated', tracksPayload);
+
     // Notify user via socket
     const io = req.app.get('io');
     if (io) {
-      io.to(userId).emit('tracks_updated', {
-        unlockedTracks: user.unlockedTracks,
-        primaryTrackId: user.primaryTrackId
-      });
+      io.to(userId).emit('tracks_updated', tracksPayload);
     }
 
     res.json({

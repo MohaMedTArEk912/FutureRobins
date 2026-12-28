@@ -1,18 +1,27 @@
+import { runInBackground } from './vercelUtils.js';
+
 /**
  * Stateless server-side Supabase Realtime Broadcast helper.
  * Uses Supabase Realtime's HTTP Broadcast API so Vercel Serverless Functions
- * can push authoritative updates (Classroom Arena, Clan Chat, Tournaments)
- * without holding persistent WebSocket connections.
+ * can push authoritative updates (Classroom Arena, Clan Chat, Tournaments,
+ * Notifications, Track Requests, and User Events) without holding persistent
+ * WebSocket connections.
  */
 
-const BROADCAST_TIMEOUT_MS = 3000;
+const BROADCAST_TIMEOUT_MS = 5000;
 
 function getSupabaseBroadcastConfig() {
-  const rawUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+  const rawUrl =
+    process.env.SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    '';
   const apiKey =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
     process.env.SUPABASE_ANON_KEY ||
     process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     '';
 
   const url = rawUrl.trim().replace(/\/+$/, '');
@@ -31,7 +40,7 @@ export function isServerRealtimeConfigured() {
 
 /**
  * Push one or more broadcast events to Supabase Realtime.
- * Non-blocking and fault-tolerant: failures are logged in dev and never throw.
+ * Non-blocking and fault-tolerant: failures are logged and never throw.
  *
  * @param {string} topic - Channel topic (e.g. "classroom:123456", "clan:abc")
  * @param {string} event - Event name (e.g. "classroom_room_update")
@@ -65,7 +74,7 @@ export async function broadcastRealtimeEvent(topic, event, payload) {
       signal: controller.signal
     });
 
-    if (!response.ok && process.env.NODE_ENV !== 'production') {
+    if (!response.ok) {
       const text = await response.text().catch(() => '');
       console.warn(
         `⚠️ [RealtimeBroadcast] HTTP ${response.status} for ${topic}/${event}:`,
@@ -75,12 +84,10 @@ export async function broadcastRealtimeEvent(topic, event, payload) {
 
     return response.ok;
   } catch (error) {
-    if (process.env.NODE_ENV !== 'production') {
-      console.warn(
-        `⚠️ [RealtimeBroadcast] Failed for ${topic}/${event}:`,
-        error?.message || String(error)
-      );
-    }
+    console.warn(
+      `⚠️ [RealtimeBroadcast] Failed for ${topic}/${event}:`,
+      error?.message || String(error)
+    );
     return false;
   } finally {
     clearTimeout(timeout);
@@ -89,7 +96,12 @@ export async function broadcastRealtimeEvent(topic, event, payload) {
 
 /**
  * Fire-and-forget convenience wrapper for Express route handlers.
+ * Registered with Vercel `waitUntil` via `runInBackground` so serverless
+ * functions never freeze before the HTTP broadcast completes.
  */
 export function emitRealtimeBackground(topic, event, payload) {
-  void broadcastRealtimeEvent(topic, event, payload);
+  runInBackground(
+    broadcastRealtimeEvent(topic, event, payload),
+    `realtime:${topic}/${event}`
+  );
 }

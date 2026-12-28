@@ -2,6 +2,7 @@ import { Notification } from '../models/Notification.js';
 import { User } from '../models/User.js';
 import { sendGeneralAlertEmail, isDeliverableEmail } from '../services/emailService.js';
 import { runInBackground } from '../utils/vercelUtils.js';
+import { emitRealtimeBackground } from '../utils/realtimeBroadcast.js';
 import crypto from 'crypto';
 
 const EMAIL_ALERT_TYPES = new Set(['homework_alert', 'challenge', 'system', 'class_assigned']);
@@ -151,8 +152,20 @@ export const createAndSendNotification = async (appOrIo, data) => {
       }
     }
 
+    const payload = newNotification.toObject();
+
+    // Supabase Realtime broadcast (works on Vercel serverless functions)
+    if (newNotification.recipientId === 'all') {
+      if (resolvedRole === 'admin' || resolvedRole === 'teacher' || resolvedRole === 'student') {
+        emitRealtimeBackground(`role:${resolvedRole}`, 'new_notification', payload);
+      } else {
+        emitRealtimeBackground('notifications:all', 'new_notification', payload);
+      }
+    } else {
+      emitRealtimeBackground(`user:${newNotification.recipientId}`, 'new_notification', payload);
+    }
+
     if (io) {
-      const payload = newNotification.toObject();
       if (newNotification.recipientId === 'all') {
         if (resolvedRole === 'admin' || resolvedRole === 'teacher' || resolvedRole === 'student') {
           io.to(`role:${resolvedRole}`).emit('new_notification', payload);

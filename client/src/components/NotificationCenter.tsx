@@ -23,6 +23,7 @@ import type { AppNotification } from '../types';
 import { api } from '../lib/api';
 import { useTheme } from '../context/ThemeContext';
 import { useSocket } from '../context/SocketContext';
+import { isRealtimeEnabled, subscribeBroadcast } from '../lib/realtime';
 import { useLanguage } from '../context/LanguageContext';
 import {
     isNotificationForUserRole,
@@ -230,9 +231,9 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
         }
     }, [isOpen, fetchNotifications]);
 
-    // Real-time WebSocket push strictly filtered by both recipientId AND active role
+    // Real-time push strictly filtered by both recipientId AND active role (Supabase Realtime primary, Socket.IO fallback)
     useEffect(() => {
-        if (!socket || !currentUserId || currentUserId === 'guest') return;
+        if (!currentUserId || currentUserId === 'guest') return;
 
         const handleNewNotification = (payload: AppNotification) => {
             if (!payload || !payload.notificationId) return;
@@ -254,6 +255,19 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                 });
             }
         };
+
+        if (isRealtimeEnabled()) {
+            const unsubs = [
+                subscribeBroadcast(`user:${currentUserId}`, { new_notification: handleNewNotification }),
+                subscribeBroadcast(`role:${effectiveRole}`, { new_notification: handleNewNotification }),
+                subscribeBroadcast('notifications:all', { new_notification: handleNewNotification })
+            ];
+            return () => {
+                unsubs.forEach(fn => fn());
+            };
+        }
+
+        if (!socket) return;
 
         socket.on('new_notification', handleNewNotification);
         return () => {

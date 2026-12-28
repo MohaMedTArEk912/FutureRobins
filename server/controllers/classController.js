@@ -790,13 +790,16 @@ export const inviteToClan = async (req, res) => {
       }
     });
 
+    const invitePayload = {
+      clanId: clan.clanId,
+      clanName: clan.name,
+      inviterName: req.user?.name || 'Teacher'
+    };
+    emitRealtimeBackground(`user:${targetUserId}`, 'class_invite_received', invitePayload);
+
     const io = req.app?.get?.('io');
     if (io) {
-      io.to(targetUserId).emit('class_invite_received', {
-        clanId: clan.clanId,
-        clanName: clan.name,
-        inviterName: req.user?.name || 'Teacher'
-      });
+      io.to(targetUserId).emit('class_invite_received', invitePayload);
     }
 
     // Dispatch Class Invitation Email
@@ -1006,17 +1009,22 @@ export const kickMember = async (req, res) => {
 
     clanCache.invalidateClan(clanId);
 
+    const kickedPayload = {
+      clanId,
+      clanName: clan.name,
+      message: `You were removed from clan ${clan.name}`
+    };
+    const memberKickedPayload = {
+      targetUserId,
+      clanId
+    };
+    emitRealtimeBackground(`user:${targetUserId}`, 'kicked_from_clan', kickedPayload);
+    emitRealtimeBackground(`clan:${clanId}`, 'member_kicked', memberKickedPayload);
+
     const io = req.app?.get?.('io');
     if (io) {
-      io.to(targetUserId).emit('kicked_from_clan', {
-        clanId,
-        clanName: clan.name,
-        message: `You were removed from clan ${clan.name}`
-      });
-      io.to(`clan_${clanId}`).emit('member_kicked', {
-        targetUserId,
-        clanId
-      });
+      io.to(targetUserId).emit('kicked_from_clan', kickedPayload);
+      io.to(`clan_${clanId}`).emit('member_kicked', memberKickedPayload);
     }
 
     res.json({ message: 'Member kicked successfully' });
@@ -1649,14 +1657,17 @@ export const toggleClassSession = async (req, res) => {
     await clan.save();
     clanCache.invalidateClan(clanId);
 
+    const sessionUpdatePayload = {
+      clanId,
+      moduleId,
+      completed: Boolean(completed),
+      completedSessions: clan.completedSessions
+    };
+    emitRealtimeBackground(`clan:${clanId}`, 'class_session_updated', sessionUpdatePayload);
+
     const io = req.app?.get?.('io');
     if (io) {
-      io.to(`clan_${clanId}`).emit('class_session_updated', {
-        clanId,
-        moduleId,
-        completed: Boolean(completed),
-        completedSessions: clan.completedSessions
-      });
+      io.to(`clan_${clanId}`).emit('class_session_updated', sessionUpdatePayload);
     }
 
     res.json({
@@ -1977,18 +1988,21 @@ export const sendHomeworkAlert = async (req, res) => {
         }
       });
 
+      const hwAlertPayload = {
+        clanId: clan.clanId,
+        className: clan.name,
+        moduleId: targetModule.moduleId,
+        moduleTitle: targetModule.title,
+        quizId: primaryQuizId,
+        title: alertTitle,
+        message: alertBody,
+        link,
+        teacherName: req.user?.name || 'Teacher'
+      };
+      emitRealtimeBackground(`user:${studentId}`, 'homework_alert', hwAlertPayload);
+
       if (io) {
-        io.to(studentId).emit('homework_alert', {
-          clanId: clan.clanId,
-          className: clan.name,
-          moduleId: targetModule.moduleId,
-          moduleTitle: targetModule.title,
-          quizId: primaryQuizId,
-          title: alertTitle,
-          message: alertBody,
-          link,
-          teacherName: req.user?.name || 'Teacher'
-        });
+        io.to(studentId).emit('homework_alert', hwAlertPayload);
       }
     }));
 
