@@ -20,7 +20,7 @@
       ],
       "status": 308,
       "headers": {
-        "Location": "https://futurerobins.vercel.app/$1"
+        "Location": "https://futurerobins-platform.vercel.app/$1"
       }
     },
     {
@@ -151,6 +151,6 @@
   "env": {
     "NODE_ENV": "production",
     "VITE_API_URL": "/api",
-    "CLIENT_URL": "https://futurerobins.vercel.app"
+    "CLIENT_URL": "https://futurerobins-platform.vercel.app"
   }
 }

@@ -5,7 +5,7 @@ import {
 } from '../src/seo';
 import type { PublicPath } from '../src/seo';
 
-const DEFAULT_SITE_URL = 'https://futurerobins.vercel.app';
+const DEFAULT_SITE_URL = 'https://futurerobins-platform.vercel.app';
 const METADATA = '<!-- page metadata -->';
 
 function escapeHtml(value: string): string {
