@@ -42,11 +42,14 @@
           }
           var root = document.documentElement;
           root.setAttribute('data-theme', theme);
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
           if (theme === 'bento') {
             root.setAttribute('data-layout', 'bento');
             root.classList.add('bento');
+            if (metaTheme) metaTheme.setAttribute('content', '#f5f3ec');
           } else {
             root.classList.add('dark');
+            if (metaTheme) metaTheme.setAttribute('content', '#0a0908');
           }
 
           var themeMeta = document.querySelector('meta[name="theme-color"]');

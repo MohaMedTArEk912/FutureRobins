@@ -23,6 +23,10 @@ interface TeacherWorkspaceContextType {
     isClassReady: boolean;
     loadMyClasses: (preferredId?: string) => Promise<void>;
     loadActiveClan: (clanId: string, forceRefresh?: boolean) => Promise<void>;
+    sidebarCollapsed: boolean;
+    setSidebarCollapsed: React.Dispatch<React.SetStateAction<boolean>>;
+    mobileDrawerOpen: boolean;
+    setMobileDrawerOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 const globalTeacherWorkspaceStore = globalThis as { __quizTeacherWorkspaceContext?: React.Context<TeacherWorkspaceContextType | undefined> };
@@ -40,6 +44,7 @@ export const useTeacherWorkspace = () => {
 
 const TEACHER_SECTION_STORAGE_KEY = 'fr_teacher_section';
 const TEACHER_CLASS_STORAGE_KEY = 'fr_teacher_class_id';
+const TEACHER_SIDEBAR_COLLAPSED_KEY = 'fr_teacher_sidebar_collapsed';
 const ALLOWED_TEACHER_SECTIONS: TeacherSectionId[] = [
     'overview', 'my_classes', 'sessions', 'presentations',
     'board_studio', 'analytics', 'ai_studio', 'students', 'chat', 'library'
@@ -95,6 +100,23 @@ export const TeacherWorkspaceProvider: React.FC<{ children: ReactNode }> = ({ ch
     const [activeClan, setActiveClan] = useState<Clan | null>(null);
     const [loadingActiveClan, setLoadingActiveClan] = useState(false);
     const [activeClanError, setActiveClanError] = useState<string | null>(null);
+    const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+        if (typeof window === 'undefined') return false;
+        try {
+            return localStorage.getItem(TEACHER_SIDEBAR_COLLAPSED_KEY) === 'true';
+        } catch {
+            return false;
+        }
+    });
+    const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(TEACHER_SIDEBAR_COLLAPSED_KEY, String(sidebarCollapsed));
+        } catch {
+            // ignore storage errors
+        }
+    }, [sidebarCollapsed]);
 
     const selectedClassIdRef = useRef(selectedClassId);
     useEffect(() => {
@@ -224,6 +246,7 @@ export const TeacherWorkspaceProvider: React.FC<{ children: ReactNode }> = ({ ch
             setSelectedClassId(preferredClassId);
         }
         setActiveSection(section);
+        setMobileDrawerOpen(false);
         const onDashboard = location.pathname === '/' || location.pathname === '/dashboard' || location.pathname === '/teacher';
         if (!onDashboard) {
             navigate('/');
@@ -277,7 +300,11 @@ export const TeacherWorkspaceProvider: React.FC<{ children: ReactNode }> = ({ ch
                 activeClanError,
                 isClassReady,
                 loadMyClasses,
-                loadActiveClan
+                loadActiveClan,
+                sidebarCollapsed,
+                setSidebarCollapsed,
+                mobileDrawerOpen,
+                setMobileDrawerOpen
             }}
         >
             {children}

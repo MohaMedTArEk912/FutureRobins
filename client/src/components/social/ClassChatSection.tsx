@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import type { Clan, UserData, ClanChatMessage, AvatarConfig, ClanMember } from '../../types';
+import type { Clan, UserData, ClanChatMessage, AvatarConfig, ClanMember, ClassSummary } from '../../types';
 import Avatar from '../Avatar';
 import { ClassEmblem } from './ClassEmblem';
 import {
@@ -21,7 +21,8 @@ import {
     PanelLeftOpen,
     Megaphone,
     Zap,
-    User as UserIcon
+    User as UserIcon,
+    ChevronDown
 } from 'lucide-react';
 import { useConfirm } from '../../hooks/useConfirm';
 import ConfirmDialog from '../ConfirmDialog';
@@ -59,6 +60,8 @@ interface ClanChatSectionProps {
     draft?: string;
     onDraftChange?: (value: string) => void;
     disabled?: boolean;
+    availableClasses?: ClassSummary[];
+    onSelectClass?: (clanId: string) => void;
 }
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -76,7 +79,9 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
     onMarkAsRead,
     draft,
     onDraftChange,
-    disabled = false
+    disabled = false,
+    availableClasses,
+    onSelectClass
 }) => {
     const { confirm, confirmState, handleCancel } = useConfirm();
     const { openUserProfile, isOpen: isProfileModalOpen } = useUserProfileModal();
@@ -93,7 +98,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [showSidebar, setShowSidebar] = useState(true);
     const [showMobileRoster, setShowMobileRoster] = useState(false);
-    const [showQuickComms, setShowQuickComms] = useState(true);
+    const [showQuickComms, setShowQuickComms] = useState(false);
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [memberActionTarget, setMemberActionTarget] = useState<MemberActionTarget | null>(null);
@@ -198,6 +203,18 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
         });
     }, [messages, searchQuery, memberMap]);
 
+    // Reset transient UI state when switching to a different class channel
+    const [prevClanId, setPrevClanId] = useState(clan.clanId);
+    if (prevClanId !== clan.clanId) {
+        setPrevClanId(clan.clanId);
+        setEditingMessageId(null);
+        setEditContent('');
+        setSearchQuery('');
+        setIsSearchOpen(false);
+        setMemberActionTarget(null);
+        setDmTarget(null);
+    }
+
     // Auto-scroll strictly within internal container without hijacking window viewport
     const scrollToBottom = () => {
         if (messagesContainerRef.current) {
@@ -212,7 +229,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
         if (onMarkAsReadRef.current) {
             onMarkAsReadRef.current();
         }
-    }, [messages.length, isFullscreen, searchQuery]);
+    }, [clan.clanId, messages.length, isFullscreen, searchQuery]);
 
     // Quick communication snippets
     const quickSnippets = [
@@ -300,7 +317,10 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
             openUserProfile(target.userId);
             return;
         }
-        setMemberActionTarget(target);
+        setMemberActionTarget({
+            ...target,
+            anchor: target.anchor || { ...lastPointerRef.current }
+        });
     };
 
     const handleOpenSelectedProfile = () => {
@@ -461,6 +481,48 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                 </div>
             </div>
 
+            {/* Class Channels Switcher (when teacher/user has multiple classes) */}
+            {availableClasses && availableClasses.length > 1 && onSelectClass && (
+                <div className={`px-3 pt-3 pb-2 border-b shrink-0 space-y-1 ${
+                    isBento ? 'border-b-2 border-black/15' : 'border-slate-200 dark:border-white/10'
+                }`}>
+                    <div className={`px-2 mb-1 text-[10px] font-black uppercase tracking-wider ${
+                        isBento ? 'text-black/55' : 'text-slate-400'
+                    }`}>
+                        Class Channels — {availableClasses.length}
+                    </div>
+                    <div className="space-y-1 max-h-40 overflow-y-auto custom-scrollbar">
+                        {availableClasses.map(cls => {
+                            const active = cls.clanId === clan.clanId;
+                            return (
+                                <button
+                                    key={cls.clanId}
+                                    type="button"
+                                    onClick={() => {
+                                        onSelectClass(cls.clanId);
+                                        setShowMobileRoster(false);
+                                    }}
+                                    title={`[${cls.tag}] ${cls.name}`}
+                                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-start text-xs transition-all cursor-pointer ${
+                                        active
+                                            ? (isBento
+                                                ? 'bg-[#bef264] text-black border-2 border-black shadow-[2px_2px_0px_#000] font-black'
+                                                : 'bg-slate-900 text-white dark:bg-[#bef264] dark:text-[#0a0908] font-black')
+                                            : (isBento
+                                                ? 'hover:bg-white text-black/80 border-2 border-transparent hover:border-black font-bold'
+                                                : 'hover:bg-slate-200/70 dark:hover:bg-white/5 text-slate-700 dark:text-slate-300 font-semibold')
+                                    }`}
+                                >
+                                    <Hash className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                                    <span className="font-mono text-[10px] font-black shrink-0">{cls.tag}</span>
+                                    <span className="truncate flex-1">{cls.name}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
             {/* Latest Class Notice (if present) */}
             {latestAnnouncement && (
                 <div className={`mx-3 mt-3 p-3 rounded-xl shrink-0 ${
@@ -530,8 +592,8 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                         ? 'bg-white text-black'
                         : 'bg-white text-black border-[3px] border-black shadow-[6px_6px_0px_#000]')
                     : (isFullscreen
-                        ? 'bg-white dark:bg-[#11131f] text-slate-900 dark:text-white'
-                        : 'bg-white/95 dark:bg-[#141210]/95 border border-slate-200 dark:border-white/10 shadow-xl backdrop-blur-xl')
+                        ? 'bg-white dark:bg-[#0a0908] text-slate-900 dark:text-[#f5f3ec]'
+                        : 'bg-white dark:bg-[#141210] border border-slate-200 dark:border-white/10 shadow-sm')
             }`}
         >
             {/* Fullscreen Desktop Sidebar */}
@@ -623,41 +685,61 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                             <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                                 isBento
                                     ? 'bg-[#bef264] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
-                                    : 'bg-sky-600 text-white shadow-md shadow-sky-600/25'
+                                    : 'bg-slate-900 text-white dark:bg-[#bef264] dark:text-[#0a0908]'
                             }`}>
                                 <MessageCircle className="w-5 h-5" />
                             </div>
                         )}
 
                         <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                                 {isFullscreen && (
                                     <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
                                         isBento
                                             ? 'bg-[#bef264] text-black border-2 border-black shadow-[1.5px_1.5px_0px_#000]'
-                                            : 'bg-sky-600/15 text-sky-600 dark:text-sky-400'
+                                            : 'bg-slate-900/10 text-slate-900 dark:bg-[#bef264]/15 dark:text-[#bef264]'
                                     }`}>
                                         <Hash className="w-4 h-4" />
                                     </span>
                                 )}
-                                <h2 className="text-sm sm:text-base font-black tracking-tight text-gray-900 dark:text-white truncate">
-                                    {isFullscreen ? 'class-discussion' : 'Class Discussion'}
-                                </h2>
+                                {availableClasses && availableClasses.length > 1 && onSelectClass ? (
+                                    <div className="relative inline-flex items-center max-w-[200px] sm:max-w-[260px]">
+                                        <select
+                                            value={clan.clanId}
+                                            onChange={(e) => onSelectClass(e.target.value)}
+                                            aria-label="Switch class chat"
+                                            className={`appearance-none truncate rounded-xl py-1 ps-2.5 pe-7 text-xs sm:text-sm font-black cursor-pointer focus:outline-none ${
+                                                isBento
+                                                    ? 'bg-white text-black border-2 border-black shadow-[2px_2px_0px_#000]'
+                                                    : 'bg-slate-100 dark:bg-[#1c1917] text-slate-900 dark:text-[#f5f3ec] border border-slate-200 dark:border-white/15'
+                                            }`}
+                                        >
+                                            {availableClasses.map(c => (
+                                                <option key={c.clanId} value={c.clanId}>
+                                                    [{c.tag}] {c.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <ChevronDown className="pointer-events-none absolute end-2 w-3.5 h-3.5 opacity-70" aria-hidden="true" />
+                                    </div>
+                                ) : (
+                                    <h2 className="text-sm sm:text-base font-black tracking-tight text-gray-900 dark:text-white truncate">
+                                        {isFullscreen ? `#${clan.tag} Discussion` : 'Class Discussion'}
+                                    </h2>
+                                )}
                                 <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${
                                     isBento
                                         ? 'bg-black text-[#bef264]'
-                                        : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'
+                                        : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25'
                                 }`}>
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                                     Live
                                 </span>
                             </div>
-                            <p className={`hidden sm:block text-xs font-medium truncate ${
+                            <p className={`hidden sm:block text-xs font-medium truncate mt-0.5 ${
                                 isBento ? 'text-black/70' : 'text-slate-500 dark:text-slate-400'
                             }`}>
-                                {isFullscreen
-                                    ? `Ask questions, discuss sessions, and coordinate homework in ${clan.name}`
-                                    : `[${clan.tag}] ${clan.name} • ${memberCount} members • ${messageCountLabel}`}
+                                {`${memberCount} ${memberCount === 1 ? 'member' : 'members'} • ${messageCountLabel}`}
                             </p>
                         </div>
                     </div>
@@ -714,7 +796,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                             className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 text-xs font-black uppercase tracking-wider ${
                                 isBento
                                     ? 'bg-[#fef08a] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#fde047] active:translate-y-0.5'
-                                    : 'bg-sky-600/10 hover:bg-sky-600/20 text-sky-600 dark:text-sky-400 border border-sky-500/20'
+                                    : 'bg-slate-100 hover:bg-slate-200 text-slate-800 dark:bg-white/[0.06] dark:hover:bg-white/10 dark:text-[#f5f3ec] border border-slate-200 dark:border-white/15'
                             }`}
                             title={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Fullscreen Chat'}
                             aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Chat'}
@@ -737,21 +819,21 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                 {/* Messages Stream */}
                 <div
                     ref={messagesContainerRef}
-                    className={`flex-1 overflow-y-auto px-4 sm:px-6 py-4 custom-scrollbar ${
+                    className={`flex-1 overflow-y-auto px-4 sm:px-5 py-4 custom-scrollbar ${
                         isFullscreen ? 'min-h-0' : 'max-h-[480px] min-h-[340px]'
                     } ${
                         isBento
-                            ? 'bg-[#fafafa]'
-                            : 'bg-slate-50/70 dark:bg-[#0b0d16]'
+                            ? 'bg-[#f8f7f2]'
+                            : 'bg-slate-50/70 dark:bg-[#0e0d0b]'
                     }`}
                 >
-                    <div className={`w-full min-h-full flex flex-col justify-end ${isFullscreen ? 'max-w-4xl mx-auto' : ''}`}>
+                    <div className={`w-full min-h-full flex flex-col justify-start ${isFullscreen ? 'max-w-4xl mx-auto' : ''}`}>
                         {filteredMessages.length === 0 ? (
                             <div className="my-auto flex flex-col items-center justify-center text-center py-12 px-4">
                                 <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mb-3.5 ${
                                     isBento
                                         ? 'bg-[#fef08a] text-black border-2 border-black shadow-[3px_3px_0px_#000]'
-                                        : 'bg-sky-500/10 text-sky-500'
+                                        : 'bg-[#bef264]/12 text-[#bef264] border border-[#bef264]/25'
                                 }`}>
                                     {searchQuery.trim() ? <Search className="w-6 h-6" /> : <MessageCircle className="w-6 h-6" />}
                                 </div>
@@ -765,28 +847,28 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                 </p>
                             </div>
                         ) : (
-                            <div className="space-y-1 pb-1">
-                                {/* Channel Start Header */}
+                            <div className="space-y-2 pb-2">
+                                {/* Compact Channel Start Banner */}
                                 {!searchQuery.trim() && (
-                                    <div className={`mb-6 pb-5 border-b ${
-                                        isBento ? 'border-black/15' : 'border-slate-200 dark:border-white/10'
+                                    <div className={`mb-3 px-3.5 py-2.5 rounded-2xl flex items-center gap-3 ${
+                                        isBento
+                                            ? 'bg-white border border-black/15'
+                                            : 'bg-white/80 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10'
                                     }`}>
-                                        <div className="flex items-center gap-3">
-                                            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
-                                                isBento
-                                                    ? 'bg-[#fed7aa] text-black border-2 border-black shadow-[2.5px_2.5px_0px_#000]'
-                                                    : 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
-                                            }`}>
-                                                <Hash className="w-5 h-5" />
-                                            </div>
-                                            <div>
-                                                <h3 className={`text-base sm:text-lg font-black tracking-tight ${isBento ? 'text-black' : 'text-slate-900 dark:text-white'}`}>
-                                                    Welcome to #{clan.tag} Discussion
-                                                </h3>
-                                                <p className={`text-xs font-medium ${isBento ? 'text-black/65' : 'text-slate-500 dark:text-slate-400'}`}>
-                                                    This is the start of the class conversation for {clan.name}.
-                                                </p>
-                                            </div>
+                                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                                            isBento
+                                                ? 'bg-[#fed7aa] text-black border border-black'
+                                                : 'bg-[#bef264]/15 text-[#bef264]'
+                                        }`}>
+                                            <Hash className="w-4 h-4" />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h3 className={`text-xs sm:text-sm font-black tracking-tight truncate ${isBento ? 'text-black' : 'text-slate-900 dark:text-white'}`}>
+                                                #{clan.tag} Discussion
+                                            </h3>
+                                            <p className={`text-[11px] font-medium truncate ${isBento ? 'text-black/60' : 'text-slate-500 dark:text-slate-400'}`} title={clan.name}>
+                                                {clan.name}
+                                            </p>
                                         </div>
                                     </div>
                                 )}
@@ -830,43 +912,27 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                     return (
                                         <React.Fragment key={msg.id}>
                                             {isNewDay && (
-                                                <div className="flex items-center gap-3 my-4">
-                                                    <div className={`flex-1 h-px ${isBento ? 'bg-black/15' : 'bg-slate-200 dark:bg-white/10'}`} />
-                                                    <span className={`px-3 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${
+                                                <div className="flex items-center gap-3 my-3">
+                                                    <div className={`flex-1 h-px ${isBento ? 'bg-black/10' : 'bg-slate-200 dark:bg-white/10'}`} />
+                                                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 ${
                                                         isBento
-                                                            ? 'bg-white text-black border border-black/30'
+                                                            ? 'bg-white text-black/70 border border-black/15'
                                                             : 'bg-slate-200/70 dark:bg-white/5 text-slate-500 dark:text-slate-400'
                                                     }`}>
                                                         {formatDayLabel(msg.createdAt)}
                                                     </span>
-                                                    <div className={`flex-1 h-px ${isBento ? 'bg-black/15' : 'bg-slate-200 dark:bg-white/10'}`} />
+                                                    <div className={`flex-1 h-px ${isBento ? 'bg-black/10' : 'bg-slate-200 dark:bg-white/10'}`} />
                                                 </div>
                                             )}
 
                                             <div
-                                                className={`group/row relative flex items-start gap-3 px-3 rounded-xl transition-colors ${
-                                                    isGrouped ? 'py-1' : 'pt-2.5 pb-1.5 mt-1'
-                                                } ${
-                                                    isTeacherMsg
-                                                        ? (isBento
-                                                            ? 'border-l-[3px] border-black bg-[#fef9c3]/55 hover:bg-[#fef9c3]/85'
-                                                            : 'border-l-[3px] border-amber-400 bg-amber-500/[0.06] hover:bg-amber-500/[0.1]')
-                                                        : isMe
-                                                            ? (isBento
-                                                                ? 'bg-[#bef264]/20 hover:bg-[#bef264]/35'
-                                                                : 'bg-sky-500/[0.05] hover:bg-sky-500/[0.09]')
-                                                            : (isBento
-                                                                ? 'hover:bg-black/[0.035]'
-                                                                : 'hover:bg-slate-200/50 dark:hover:bg-white/[0.03]')
-                                                }`}
+                                                className={`group/row flex items-end gap-2.5 ${
+                                                    isMe ? 'flex-row-reverse' : 'flex-row'
+                                                } ${isGrouped ? 'mt-0.5' : 'mt-2.5'}`}
                                             >
-                                                {/* Left Gutter: Avatar on group start, hover timestamp on continuation */}
+                                                {/* Avatar Gutter */}
                                                 {isGrouped ? (
-                                                    <div className="w-9 shrink-0 flex items-center justify-end pt-0.5">
-                                                        <span className="opacity-0 group-hover/row:opacity-100 text-[10px] font-semibold text-slate-400 font-tabular select-none">
-                                                            {formatTimeOnly(msg.createdAt)}
-                                                        </span>
-                                                    </div>
+                                                    <div className="w-8 shrink-0" />
                                                 ) : (
                                                     <div
                                                         onClick={() => !isMe && handleMemberClick({
@@ -876,13 +942,13 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                                             role,
                                                             equippedBadge: senderBadge || undefined
                                                         })}
-                                                        className={`shrink-0 mt-0.5 ${!isMe ? 'cursor-pointer transition-transform hover:scale-105' : ''}`}
+                                                        className={`shrink-0 ${!isMe ? 'cursor-pointer transition-transform hover:scale-105' : ''}`}
                                                         title={!isMe ? `Message or view ${senderDisplayName}'s profile` : undefined}
                                                     >
-                                                        <div className={`w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center text-xs font-black ${
+                                                        <div className={`w-8 h-8 rounded-xl overflow-hidden flex items-center justify-center text-[11px] font-black ${
                                                             isBento
-                                                                ? `border-2 border-black shadow-[1.5px_1.5px_0px_#000] ${isMe ? 'bg-[#bef264] text-black' : 'bg-[#fde047] text-black'}`
-                                                                : `${isMe ? 'bg-sky-600 text-white' : 'bg-sky-500 text-white'} shadow-sm`
+                                                                ? `border-2 border-black ${isMe ? 'bg-[#bef264] text-black' : 'bg-[#fde047] text-black'}`
+                                                                : `${isMe ? 'bg-[#bef264] text-[#0a0908]' : 'bg-white/10 text-white'}`
                                                         }`}>
                                                             {avatar ? (
                                                                 <Avatar config={avatar} size="sm" className="w-full h-full object-cover" />
@@ -893,10 +959,10 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                                     </div>
                                                 )}
 
-                                                {/* Message Content */}
-                                                <div className="min-w-0 flex-1 pr-14 sm:pr-16">
+                                                {/* Message Bubble Column */}
+                                                <div className={`flex flex-col max-w-[82%] sm:max-w-[72%] ${isMe ? 'items-end' : 'items-start'}`}>
                                                     {!isGrouped && (
-                                                        <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
+                                                        <div className={`flex items-center gap-1.5 mb-1 px-1 flex-wrap ${isMe ? 'justify-end' : 'justify-start'}`}>
                                                             <span
                                                                 onClick={() => !isMe && handleMemberClick({
                                                                     userId: msg.senderId,
@@ -906,153 +972,158 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                                                     equippedBadge: senderBadge || undefined
                                                                 })}
                                                                 title={!isMe ? `Message or view ${senderDisplayName}'s profile` : undefined}
-                                                                className={`text-xs sm:text-sm font-black ${
+                                                                className={`text-xs font-extrabold ${
                                                                     isMe
-                                                                        ? (isBento ? 'text-black' : 'text-sky-600 dark:text-sky-400')
-                                                                        : (isBento ? 'text-black hover:underline cursor-pointer' : 'text-slate-900 dark:text-white hover:text-sky-500 cursor-pointer')
+                                                                        ? (isBento ? 'text-black' : 'text-[#bef264]')
+                                                                        : (isBento ? 'text-black hover:underline cursor-pointer' : 'text-slate-900 dark:text-slate-100 hover:underline cursor-pointer')
                                                                 }`}
                                                             >
-                                                                {senderDisplayName}
+                                                                {isMe ? 'You' : senderDisplayName}
                                                             </span>
-                                                            {isMe && (
-                                                                <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
-                                                                    isBento ? 'bg-black text-[#bef264]' : 'bg-sky-600/15 text-sky-600 dark:text-sky-300'
-                                                                }`}>
-                                                                    You
-                                                                </span>
-                                                            )}
 
                                                             {role === 'leader' && (
-                                                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${
+                                                                <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${
                                                                     isBento
-                                                                        ? 'bg-[#facc15] text-black border border-black'
-                                                                        : 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                                                                        ? 'bg-[#fde047] text-black border border-black/40'
+                                                                        : 'bg-amber-400/15 text-amber-300 border border-amber-400/25'
                                                                 }`}>
                                                                     <Crown className="w-2.5 h-2.5 fill-current" />
                                                                     Teacher
                                                                 </span>
                                                             )}
                                                             {role === 'elder' && (
-                                                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${
+                                                                <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${
                                                                     isBento
-                                                                        ? 'bg-[#93c5fd] text-black border border-black'
-                                                                        : 'bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-500/30'
+                                                                        ? 'bg-[#bfdbfe] text-black border border-black/30'
+                                                                        : 'bg-sky-400/15 text-sky-300 border border-sky-400/25'
                                                                 }`}>
                                                                     <Star className="w-2.5 h-2.5 fill-current" />
-                                                                    Assistant
+                                                                    Asst
                                                                 </span>
                                                             )}
 
                                                             {senderBadge && (
-                                                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${
-                                                                    isBento
-                                                                        ? 'bg-[#fef08a] text-black border border-black'
-                                                                        : 'bg-amber-400/15 text-amber-600 dark:text-amber-400 border border-amber-400/25'
-                                                                }`} title={senderBadge.name}>
-                                                                    <span>{senderBadge.icon}</span>
-                                                                    <span>{senderBadge.title || senderBadge.name}</span>
+                                                                <span
+                                                                    className="text-[11px] leading-none"
+                                                                    title={senderBadge.title || senderBadge.name}
+                                                                >
+                                                                    {senderBadge.icon}
                                                                 </span>
                                                             )}
 
-                                                            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-semibold ml-1 font-tabular">
+                                                            <span className="text-[10px] text-slate-400 dark:text-slate-500 font-semibold font-tabular">
                                                                 {formatTimeOnly(msg.createdAt)}
                                                             </span>
-
-                                                            {msg.isEdited && (
-                                                                <span className="text-[10px] text-slate-400 italic font-medium">
-                                                                    (edited)
-                                                                </span>
-                                                            )}
                                                         </div>
                                                     )}
 
-                                                    {isEditingThis ? (
-                                                        <div className={`mt-1 p-3 rounded-xl border-2 ${
-                                                            isBento
-                                                                ? 'bg-white border-black shadow-[3px_3px_0px_#000]'
-                                                                : 'bg-white dark:bg-[#1c1917] border-sky-500 shadow-lg'
-                                                        }`}>
-                                                            <textarea
-                                                                value={editContent}
-                                                                onChange={(e) => setEditContent(e.target.value)}
-                                                                rows={2}
-                                                                className="chat-bare-input w-full text-xs sm:text-sm font-medium focus:outline-none resize-none bg-transparent text-slate-900 dark:text-white"
-                                                                maxLength={500}
-                                                            />
-                                                            <div className="flex items-center justify-end gap-2 mt-2">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={handleCancelEdit}
-                                                                    className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                                                                        isBento
-                                                                            ? 'bg-slate-200 text-black border border-black hover:bg-slate-300'
-                                                                            : 'bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300'
-                                                                    }`}
-                                                                >
-                                                                    Cancel
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleSaveEdit(msg.id)}
-                                                                    className={`px-3 py-1 rounded-lg text-xs font-black cursor-pointer ${
-                                                                        isBento
-                                                                            ? 'bg-[#bef264] text-black border border-black shadow-[1.5px_1.5px_0px_#000]'
-                                                                            : 'bg-sky-600 text-white shadow-md'
-                                                                    }`}
-                                                                >
-                                                                    Save Changes
-                                                                </button>
+                                                    <div className={`relative flex items-center gap-1.5 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
+                                                        {isEditingThis ? (
+                                                            <div className={`p-3 rounded-2xl border-2 min-w-[240px] sm:min-w-[320px] ${
+                                                                isBento
+                                                                    ? 'bg-white border-black shadow-[2px_2px_0px_#000]'
+                                                                    : 'bg-white dark:bg-[#1c1917] border-[#bef264]/50 shadow-lg'
+                                                            }`}>
+                                                                <textarea
+                                                                    value={editContent}
+                                                                    onChange={(e) => setEditContent(e.target.value)}
+                                                                    rows={2}
+                                                                    className="chat-bare-input w-full text-xs sm:text-sm font-medium focus:outline-none resize-none bg-transparent text-slate-900 dark:text-white"
+                                                                    maxLength={500}
+                                                                />
+                                                                <div className="flex items-center justify-end gap-2 mt-2">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={handleCancelEdit}
+                                                                        className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                                                                            isBento
+                                                                                ? 'bg-slate-200 text-black border border-black hover:bg-slate-300'
+                                                                                : 'bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300'
+                                                                        }`}
+                                                                    >
+                                                                        Cancel
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleSaveEdit(msg.id)}
+                                                                        className={`px-3 py-1 rounded-lg text-xs font-black cursor-pointer ${
+                                                                            isBento
+                                                                                ? 'bg-[#bef264] text-black border border-black shadow-[1.5px_1.5px_0px_#000]'
+                                                                                : 'bg-[#bef264] text-[#0a0908] shadow-md'
+                                                                        }`}
+                                                                    >
+                                                                        Save
+                                                                    </button>
+                                                                </div>
                                                             </div>
-                                                        </div>
-                                                    ) : (
-                                                        <p className={`text-xs sm:text-sm leading-relaxed break-words whitespace-pre-wrap max-w-[70ch] ${
-                                                            isBento ? 'text-black font-medium' : 'text-slate-800 dark:text-slate-200'
-                                                        }`}>
-                                                            {msg.content}
-                                                            {isGrouped && msg.isEdited && (
-                                                                <span className="ml-1.5 text-[10px] text-slate-400 italic">(edited)</span>
-                                                            )}
-                                                        </p>
-                                                    )}
-                                                </div>
-
-                                                {/* Floating Hover Actions */}
-                                                {!isEditingThis && (canEdit || canDelete) && (
-                                                    <div className={`absolute right-2.5 top-2 opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100 transition-opacity flex items-center gap-1 p-0.5 rounded-lg ${
-                                                        isBento
-                                                            ? 'bg-white border border-black shadow-[1.5px_1.5px_0px_#000]'
-                                                            : 'bg-white dark:bg-[#1c1917] border border-slate-200 dark:border-white/10 shadow-sm'
-                                                    }`}>
-                                                        {canEdit && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleStartEdit(msg)}
-                                                                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                                                                    isBento
-                                                                        ? 'hover:bg-[#fef08a] text-black'
-                                                                        : 'hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                                                        ) : (
+                                                            <div
+                                                                className={`px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed break-words whitespace-pre-wrap ${
+                                                                    isMe
+                                                                        ? `rounded-2xl rounded-tr-md ${
+                                                                            isBento
+                                                                                ? 'bg-[#bef264] text-black border-2 border-black shadow-[2px_2px_0px_#000] font-semibold'
+                                                                                : 'bg-slate-900 text-white dark:bg-[#bef264]/16 dark:text-[#f5f3ec] border border-slate-900 dark:border-[#bef264]/30 font-medium'
+                                                                        }`
+                                                                        : isTeacherMsg
+                                                                            ? `rounded-2xl rounded-tl-md ${
+                                                                                isBento
+                                                                                    ? 'bg-[#fef9c3] text-black border-2 border-black shadow-[2px_2px_0px_#000] font-medium'
+                                                                                    : 'bg-amber-50 text-slate-900 dark:bg-amber-400/10 dark:text-[#f5f3ec] border border-amber-200 dark:border-amber-400/25 font-medium'
+                                                                            }`
+                                                                            : `rounded-2xl rounded-tl-md ${
+                                                                                isBento
+                                                                                    ? 'bg-white text-black border border-black/20 font-medium'
+                                                                                    : 'bg-white dark:bg-[#1c1917] text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-white/10 font-medium'
+                                                                            }`
                                                                 }`}
-                                                                title={isMe ? 'Edit message' : 'Moderate: Edit message'}
                                                             >
-                                                                <Edit2 className="w-3 h-3" />
-                                                            </button>
+                                                                {msg.content}
+                                                                {msg.isEdited && (
+                                                                    <span className="ms-1.5 text-[10px] opacity-60 italic">(edited)</span>
+                                                                )}
+                                                            </div>
                                                         )}
-                                                        {canDelete && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleDelete(msg.id)}
-                                                                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                                                                    isBento
-                                                                        ? 'hover:bg-red-200 text-red-600'
-                                                                        : 'hover:bg-red-500/10 text-slate-500 hover:text-red-500'
-                                                                }`}
-                                                                title={isMe ? 'Delete message' : 'Moderate: Delete message'}
-                                                            >
-                                                                <Trash2 className="w-3 h-3" />
-                                                            </button>
+
+                                                        {/* Compact Hover Actions */}
+                                                        {!isEditingThis && (canEdit || canDelete) && (
+                                                            <div className={`opacity-100 sm:opacity-0 sm:group-hover/row:opacity-100 transition-opacity flex items-center gap-0.5 p-0.5 rounded-lg shrink-0 ${
+                                                                isBento
+                                                                    ? 'bg-white border border-black/25'
+                                                                    : 'bg-white dark:bg-[#1c1917] border border-slate-200 dark:border-white/10'
+                                                            }`}>
+                                                                {canEdit && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleStartEdit(msg)}
+                                                                        className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                                                                            isBento
+                                                                                ? 'hover:bg-[#fef08a] text-black'
+                                                                                : 'hover:bg-slate-100 dark:hover:bg-white/10 text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                                                                        }`}
+                                                                        title={isMe ? 'Edit message' : 'Moderate: Edit message'}
+                                                                    >
+                                                                        <Edit2 className="w-3 h-3" />
+                                                                    </button>
+                                                                )}
+                                                                {canDelete && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleDelete(msg.id)}
+                                                                        className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                                                                            isBento
+                                                                                ? 'hover:bg-red-100 text-red-600'
+                                                                                : 'hover:bg-red-500/10 text-slate-500 hover:text-red-500'
+                                                                        }`}
+                                                                        title={isMe ? 'Delete message' : 'Moderate: Delete message'}
+                                                                    >
+                                                                        <Trash2 className="w-3 h-3" />
+                                                                    </button>
+                                                                )}
+                                                            </div>
                                                         )}
                                                     </div>
-                                                )}
+                                                </div>
                                             </div>
                                         </React.Fragment>
                                     );
@@ -1082,11 +1153,14 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                     <button
                                         key={idx}
                                         type="button"
-                                        onClick={() => onSendMessage(snippet)}
-                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 transition-all cursor-pointer ${
+                                        disabled={disabled}
+                                        onClick={() => {
+                                            if (!disabled) onSendMessage(snippet);
+                                        }}
+                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                                             isBento
                                                 ? 'bg-[#fef9c3] text-black border border-black hover:bg-[#bef264] active:translate-y-0.5'
-                                                : 'bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 hover:bg-sky-600 hover:text-white border border-slate-200 dark:border-white/10'
+                                                : 'bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-200 hover:bg-slate-900 hover:text-white dark:hover:bg-[#bef264] dark:hover:text-[#0a0908] border border-slate-200 dark:border-white/10'
                                         }`}
                                     >
                                         {snippet}
@@ -1101,7 +1175,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                             className={`rounded-2xl transition-all ${
                                 isBento
                                     ? 'bg-white border-2 border-black shadow-[3px_3px_0px_#000] focus-within:shadow-[5px_5px_0px_#000]'
-                                    : 'bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/20'
+                                    : 'bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/15 focus-within:border-slate-900 dark:focus-within:border-[#bef264]/60'
                             }`}
                         >
                             <textarea
@@ -1127,7 +1201,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                         onClick={() => setShowQuickComms(prev => !prev)}
                                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer ${
                                             showQuickComms
-                                                ? (isBento ? 'bg-[#fef08a] text-black border border-black' : 'bg-sky-500/15 text-sky-600 dark:text-sky-300')
+                                                ? (isBento ? 'bg-[#fef08a] text-black border border-black' : 'bg-slate-900/10 text-slate-900 dark:bg-[#bef264]/15 dark:text-[#bef264]')
                                                 : (isBento ? 'text-black/60 hover:bg-slate-100' : 'text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/5')
                                         }`}
                                         title={showQuickComms ? 'Hide quick replies' : 'Show quick replies'}
@@ -1152,7 +1226,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                         className={`px-3.5 py-1.5 rounded-xl flex items-center justify-center gap-1.5 font-black uppercase text-[11px] tracking-wider transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                                             isBento
                                                 ? 'bg-[#bef264] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000] active:translate-y-0.5'
-                                                : 'bg-sky-600 hover:bg-sky-700 text-white shadow-sm active:scale-95'
+                                                : 'bg-slate-900 hover:bg-slate-800 text-white dark:bg-[#bef264] dark:hover:bg-[#d2fa8a] dark:text-[#0a0908] shadow-sm active:scale-95'
                                         }`}
                                     >
                                         <span>Send</span>

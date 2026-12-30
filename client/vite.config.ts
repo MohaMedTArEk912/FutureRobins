@@ -31,6 +31,7 @@ export default defineConfig(({ command, mode }) => ({
         launch_handler: {
           client_mode: ['navigate-existing', 'auto']
         },
+        prefer_related_applications: false,
         orientation: 'portrait-primary',
         start_url: '/',
         scope: '/',

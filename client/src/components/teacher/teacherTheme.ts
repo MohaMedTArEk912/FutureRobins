@@ -17,6 +17,8 @@ export interface TeacherThemeStyles {
     isBento: boolean;
     isDark: boolean;
     pageShell: string;
+    sidebarShell: string;
+    mobileTopBar: string;
     navItemActive: string;
     navItemIdle: string;
     navBadgeActive: string;
@@ -52,6 +54,8 @@ export function getTeacherThemeStyles(theme: AppTheme): TeacherThemeStyles {
             isBento: true,
             isDark: false,
             pageShell: 'bg-transparent text-black',
+            sidebarShell: 'bg-white text-black border-[3px] border-black shadow-[5px_5px_0px_#000]',
+            mobileTopBar: 'bg-white text-black border-[2.5px] border-black shadow-[4px_4px_0px_#000]',
             navItemActive: 'bg-[#bef264] text-black border-2 border-black shadow-[3px_3px_0px_#000] font-black',
             navItemIdle: 'text-black/80 hover:text-black hover:bg-[#f1f5f9] border-2 border-transparent hover:border-black/20 font-bold',
             navBadgeActive: 'bg-white text-black border border-black',
@@ -93,6 +97,8 @@ export function getTeacherThemeStyles(theme: AppTheme): TeacherThemeStyles {
         isBento: false,
         isDark: true,
         pageShell: 'bg-[#0a0908] text-[#f5f3ec]',
+        sidebarShell: 'bg-[#11100e] text-[#f5f3ec] border-[1.5px] border-[#2b2722] shadow-[0_6px_0_#050504]',
+        mobileTopBar: 'bg-[#141210] text-[#f5f3ec] border-[1.5px] border-[#2b2722] shadow-[0_4px_0_#050504]',
         navItemActive: 'bg-[#bef264] text-[#0a0908] shadow-[0_3px_0_#050504] border border-[#bef264] font-black',
         navItemIdle: 'text-[#b5aea4] hover:text-[#f5f3ec] hover:bg-[#1c1917] border border-transparent font-semibold',
         navBadgeActive: 'bg-[#0a0908]/15 text-[#0a0908] font-black',

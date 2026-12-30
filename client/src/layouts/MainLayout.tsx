@@ -1,6 +1,5 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { LayoutDashboard } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useSocket } from '../context/SocketContext';
 import { isRealtimeEnabled, subscribeBroadcast } from '../lib/realtime';
 import { useNotification } from '../context/NotificationContext';
@@ -9,9 +8,10 @@ import { useTheme } from '../context/ThemeContext';
 import { useSecretGame } from '../context/SecretGameContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useNavArrangement } from '../context/NavArrangementContext';
-import { TeacherWorkspaceProvider } from '../context/TeacherWorkspaceContext';
+import { TeacherWorkspaceProvider, useTeacherWorkspace } from '../context/TeacherWorkspaceContext';
 import { PersistentShellProvider } from '../context/PersistentShellContext';
 import { getTeacherThemeStyles } from '../components/teacher/teacherTheme';
+import TeacherSidebar from '../components/teacher/TeacherSidebar';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import BottomNav from '../components/BottomNav';
@@ -39,7 +39,6 @@ const AppShellFrame: React.FC<{
     const currentUser = auth?.currentUser ?? null;
     const logout = auth?.logout;
     const { theme, isBento } = useTheme();
-    const { tx } = useLanguage();
     const { phase, isChromeHidden } = useSecretGame();
     const { isPwaStandalone } = usePwaStandalone();
     const isSecretTransitioning = phase !== 'idle';
@@ -53,24 +52,56 @@ const AppShellFrame: React.FC<{
             : '';
     const location = useLocation();
     const navigate = useNavigate();
+    const contentScrollRef = useRef<HTMLDivElement | null>(null);
+    const teacherStyles = useMemo(() => getTeacherThemeStyles(theme), [theme]);
+    const {
+        activeSection,
+        navigateToSection,
+        myClasses,
+        selectedClassId,
+        setSelectedClassId,
+        activeClan,
+        sidebarCollapsed,
+        setSidebarCollapsed,
+        mobileDrawerOpen,
+        setMobileDrawerOpen
+    } = useTeacherWorkspace();
+
+    useEffect(() => {
+        contentScrollRef.current?.scrollTo({ top: 0 });
+    }, [location.pathname, activeSection]);
+
     if (currentUser?.role === 'teacher' && !isQuizOrGame) {
-        const styles = getTeacherThemeStyles(theme);
-        const isDashboard = ['/', '/dashboard', '/teacher'].includes(location.pathname.replace(/\/+$/, '') || '/');
         return (
             <PersistentShellProvider inPersistentShell={false}>
-                <div className={`min-h-dvh flex flex-col transition-colors relative ${styles.pageShell}`}>
+                <div className={`min-h-dvh lg:h-dvh lg:overflow-hidden flex flex-col transition-colors relative ${teacherStyles.pageShell}`}>
                     <AmbientBackground />
                     <div
                         aria-hidden={isChromeHidden || undefined}
-                        className={`flex-1 min-w-0 relative z-10 w-full max-w-[1680px] mx-auto px-3 sm:px-5 py-4 flex flex-col gap-4 ${chromeTransitionClass}`}
+                        className={`flex-1 min-h-0 relative z-10 w-full max-w-[1600px] mx-auto px-3 sm:px-5 pt-3 pb-24 lg:py-0 flex flex-col lg:flex-row gap-4 ${chromeTransitionClass}`}
                     >
-                        {!isDashboard && (
-                            <Link to="/" className={`self-start inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs ${styles.secondaryBtn}`}>
-                                <LayoutDashboard className="size-4" aria-hidden="true" />
-                                {tx('Teacher Dashboard', 'لوحة تحكم المدرس')}
-                            </Link>
-                        )}
-                        <SpatialRouteStage axis="y" />
+                        <div className="lg:py-3 lg:h-full shrink-0">
+                            <TeacherSidebar
+                                user={currentUser}
+                                styles={teacherStyles}
+                                activeSection={activeSection}
+                                onSelectSection={(section) => navigateToSection(section)}
+                                myClasses={myClasses}
+                                selectedClassId={selectedClassId}
+                                activeClan={activeClan}
+                                onSelectClass={(id) => setSelectedClassId(id)}
+                                collapsed={sidebarCollapsed}
+                                onToggleCollapse={() => setSidebarCollapsed(prev => !prev)}
+                                mobileOpen={mobileDrawerOpen}
+                                onSetMobileOpen={setMobileDrawerOpen}
+                            />
+                        </div>
+                        <div
+                            ref={contentScrollRef}
+                            className="flex-1 min-w-0 min-h-0 w-full flex flex-col lg:h-full lg:overflow-y-auto lg:overflow-x-hidden lg:py-3 lg:pe-2"
+                        >
+                            <SpatialRouteStage axis="y" />
+                        </div>
                     </div>
                 </div>
             </PersistentShellProvider>

@@ -46,6 +46,7 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
     useEffect(() => {
         // Apply theme to document (only Noir Studio dark or Neo-Brutalist bento)
         const root = document.documentElement;
+        const themeColor = theme === 'bento' ? '#f5f3ec' : '#0a0908';
         if (theme === 'bento') {
             root.setAttribute('data-layout', 'bento');
             root.setAttribute('data-theme', 'bento');
@@ -57,10 +58,9 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
             root.classList.remove('bento');
             root.classList.add('dark');
         }
-
-        const themeMeta = document.querySelector('meta[name="theme-color"]');
-        if (themeMeta) {
-            themeMeta.setAttribute('content', theme === 'bento' ? '#ffffff' : '#0a0908');
+        const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+        if (metaThemeColor) {
+            metaThemeColor.setAttribute('content', themeColor);
         }
     }, [theme]);
 

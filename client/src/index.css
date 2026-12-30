@@ -85,7 +85,9 @@ input:-webkit-autofill:active {
 html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
   scroll-behavior: smooth;
+  overscroll-behavior-y: contain;
   font-family: var(--font-sans);
   text-rendering: optimizeLegibility;
   overflow-x: clip;
@@ -97,11 +99,41 @@ body {
   background-color: var(--color-background-light);
   color: var(--color-text-light);
   transition: background-color 0.25s ease, color 0.25s ease;
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
   overflow-x: clip;
   max-width: 100vw;
   width: 100%;
   position: relative;
   min-height: 100dvh;
+}
+
+/* Native-app instant tap feel (eliminates 300ms double-tap zoom delay on controls) */
+button,
+a,
+[role="button"],
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Installed PWA standalone polish */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior: none;
+    -webkit-touch-callout: none;
+  }
+
+  nav,
+  aside,
+  header,
+  button,
+  [role="button"] {
+    user-select: none;
+    -webkit-user-select: none;
+  }
 }
 
 #root {

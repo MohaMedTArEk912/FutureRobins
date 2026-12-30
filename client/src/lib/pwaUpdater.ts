@@ -99,6 +99,14 @@ class PwaUpdater {
                 }).catch((error: unknown) => {
                     console.error('[PWA] Service Worker registration failed:', error);
                 });
+            } else {
+                // In dev mode, clean up any lingering service worker from prior preview builds
+                // so it never intercepts Vite HMR or causes ERR_CACHE_READ_FAILURE.
+                void workers.getRegistrations().then((regs) => {
+                    regs.forEach((reg) => {
+                        void reg.unregister();
+                    });
+                });
             }
 
             this.setupChunkErrorRecovery();
@@ -278,7 +286,19 @@ class PwaUpdater {
     }
 
     public async updateApp() {
-        if (!this.deferReloadDuringSession()) this.reloadPage();
+        if (this.deferReloadDuringSession()) return;
+
+        const waiting = this.state.registration?.waiting;
+        if (waiting) {
+            try {
+                waiting.postMessage({ type: 'SKIP_WAITING' });
+                // Give controllerchange a brief moment to trigger clean reload before forcing
+                await new Promise((resolve) => window.setTimeout(resolve, 600));
+            } catch {
+                // Fall through to reload
+            }
+        }
+        this.reloadPage();
     }
 
     public subscribe(listener: UpdateListener): () => void {
