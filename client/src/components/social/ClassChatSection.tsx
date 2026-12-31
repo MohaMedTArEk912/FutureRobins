@@ -615,10 +615,10 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                         onClick={() => setShowMobileRoster(false)}
                         aria-hidden="true"
                     />
-                    <aside className={`relative z-10 w-72 max-w-[85vw] h-full flex flex-col ${
+                    <aside className={`relative z-10 w-72 max-w-[85vw] h-dvh flex flex-col pb-safe ${
                         isBento ? 'bg-[#f5f3ec] border-r-[3px] border-black' : 'bg-white dark:bg-[#141210] border-r border-slate-200 dark:border-white/10'
                     }`}>
-                        <div className={`px-4 py-3 flex items-center justify-between border-b ${
+                        <div className={`px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] flex items-center justify-between border-b ${
                             isBento ? 'bg-white border-b-2 border-black' : 'border-slate-200 dark:border-white/10'
                         }`}>
                             <span className="text-xs font-black uppercase tracking-wider">Class Roster</span>
@@ -644,7 +644,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
             <div className="flex-1 min-w-0 flex flex-col h-full">
                 {dmTarget ? (<InlineDirectChat friend={dmTarget} isBento={isBento} isFullscreen={isFullscreen} onBack={() => setDmTarget(null)} onOpenProfile={openUserProfile} />) : (<>
                 {/* Sleek Single-Bar Header */}
-                <header className={`px-4 sm:px-6 py-3 border-b flex items-center justify-between gap-3 shrink-0 ${
+                <header className={`px-4 sm:px-6 ${isFullscreen ? 'pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3' : 'py-3'} border-b flex items-center justify-between gap-3 shrink-0 ${
                     isBento
                         ? (isFullscreen ? 'bg-white border-b-[2.5px] border-black' : 'bg-[#fed7aa] border-b-[2.5px] border-black')
                         : 'bg-white/80 dark:bg-[#141210]/90 border-slate-200 dark:border-white/10'
@@ -759,7 +759,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     placeholder="Search chat..."
-                                    className="chat-bare-input w-28 sm:w-40 bg-transparent text-xs font-semibold focus:outline-none text-slate-900 dark:text-white placeholder:text-slate-400"
+                                    className="chat-bare-input w-28 sm:w-40 bg-transparent text-base sm:text-xs font-semibold focus:outline-none text-slate-900 dark:text-white placeholder:text-slate-400"
                                 />
                                 <button
                                     type="button"
@@ -1134,7 +1134,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                 </div>
 
                 {/* Unified Composer Dock */}
-                <div className={`px-4 sm:px-6 pt-2 pb-3.5 sm:pb-4 shrink-0 border-t ${
+                <div className={`px-3 sm:px-6 pt-2 ${isFullscreen ? 'pb-[max(0.875rem,env(safe-area-inset-bottom,0px))]' : 'pb-3.5 sm:pb-4'} shrink-0 border-t ${
                     isBento
                         ? 'bg-white border-t-[2px] border-black/15'
                         : 'bg-white dark:bg-[#141210] border-slate-200 dark:border-white/10'
@@ -1191,7 +1191,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
                                 placeholder={`Message #${clan.tag} discussion...`}
                                 rows={1}
                                 maxLength={500}
-                                className="chat-bare-input w-full px-4 pt-3 pb-1.5 text-xs sm:text-sm font-semibold bg-transparent text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none resize-none max-h-32 block disabled:opacity-50"
+                                className="chat-bare-input w-full px-4 pt-3 pb-1.5 text-base sm:text-sm font-semibold bg-transparent text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none resize-none max-h-32 block disabled:opacity-50"
                             />
 
                             <div className="px-3 pb-2.5 pt-1 flex items-center justify-between gap-2">
@@ -1335,7 +1335,7 @@ export const ClanChatSection: React.FC<ClanChatSectionProps> = ({
         return (
             <>
                 {createPortal(
-                    <div className="fixed inset-0 z-[9900] chat-overlay-shell flex overflow-hidden">
+                    <div className="fixed inset-0 h-dvh z-[9900] chat-overlay-shell flex overflow-hidden">
                         {chatSection}
                     </div>,
                     document.body

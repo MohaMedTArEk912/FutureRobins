@@ -88,9 +88,11 @@ export const GlobalChatDrawer: React.FC = () => {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isOpen, isFullscreen, isProfileModalOpen, closeChat]);
 
-    // Lock body scroll when in fullscreen
+    // Lock body scroll when in fullscreen or mobile viewport so background page doesn't scroll behind chat
     useEffect(() => {
-        if (isOpen && isFullscreen) {
+        if (!isOpen) return;
+        const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+        if (isFullscreen || isMobileViewport) {
             const originalOverflow = document.body.style.overflow;
             document.body.style.overflow = 'hidden';
             return () => {
@@ -232,7 +234,7 @@ export const GlobalChatDrawer: React.FC = () => {
                         value={messageInput}
                         onChange={e => setMessageInput(e.target.value)}
                         placeholder={placeholderText}
-                        className={`flex-1 py-2 sm:py-2.5 px-3 sm:px-3.5 rounded-xl text-xs sm:text-sm font-medium outline-none transition-all ${
+                        className={`flex-1 py-2 sm:py-2.5 px-3 sm:px-3.5 rounded-xl text-base sm:text-sm font-medium outline-none transition-all ${
                             isBento
                                 ? 'bg-white text-black border-2 border-black shadow-[2px_2px_0px_#000] focus:shadow-[3px_3px_0px_#000]'
                                 : 'bg-[#0a0908] border border-[#2e2924] text-[#f5f3ec] placeholder:text-[#78716c] focus:border-[#bef264]'
@@ -241,7 +243,7 @@ export const GlobalChatDrawer: React.FC = () => {
                     <button
                         type="submit"
                         disabled={!messageInput.trim()}
-                        className={`p-2 sm:p-2.5 rounded-xl font-black transition-all cursor-pointer disabled:opacity-40 shrink-0 ${
+                        className={`p-2.5 rounded-xl font-black transition-all cursor-pointer disabled:opacity-40 shrink-0 ${
                             isBento
                                 ? 'bg-[#bef264] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000] active:translate-y-0.5'
                                 : 'bg-[#bef264] hover:bg-[#d2fa8a] text-[#0a0908]'
@@ -266,7 +268,7 @@ export const GlobalChatDrawer: React.FC = () => {
                         value={friendSearch}
                         onChange={e => setFriendSearch(e.target.value)}
                         placeholder="Search friends..."
-                        className={`w-full pl-9 pr-3 py-2 rounded-xl text-xs font-bold outline-none ${
+                        className={`w-full pl-9 pr-3 py-2 rounded-xl text-base sm:text-xs font-bold outline-none ${
                             isBento
                                 ? 'bg-neutral-100 border-2 border-black focus:bg-white'
                                 : 'bg-[#141210] border border-[#2e2924] text-[#f5f3ec] placeholder:text-[#78716c] focus:border-[#bef264]'
@@ -276,7 +278,7 @@ export const GlobalChatDrawer: React.FC = () => {
             </div>
 
             {/* Friends List */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-2 custom-scrollbar">
                 {filteredFriends.length === 0 ? (
                     <div className="text-center py-12">
                         <Users className={`w-10 h-10 mx-auto mb-2 ${isBento ? 'text-gray-400' : 'text-[#78716c]'}`} />
@@ -551,7 +553,7 @@ export const GlobalChatDrawer: React.FC = () => {
 
             {/* Sliding Panel */}
             <div className={`relative ${
-                isFullscreen ? 'w-full h-full max-w-none rounded-none' : 'w-full max-w-md h-full'
+                isFullscreen ? 'w-full h-dvh max-w-none rounded-none' : 'w-full max-w-md h-dvh'
             } pointer-events-auto flex flex-col shadow-2xl ${
                 isFullscreen ? '' : 'animate-in slide-in-from-right duration-300'
             } ${
@@ -575,7 +577,7 @@ export const GlobalChatDrawer: React.FC = () => {
                                 <MessageCircle className="w-4 h-4 shrink-0" />
                             </span>
                             <span className="truncate">Social Chat Hub</span>
-                            {isFullscreen && <span className="text-[10px] sm:text-xs opacity-75 font-mono lowercase tracking-normal shrink-0">(fullscreen)</span>}
+                            {isFullscreen && <span className="hidden md:inline text-[10px] sm:text-xs opacity-75 font-mono lowercase tracking-normal shrink-0">(fullscreen)</span>}
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                             {returnToLabel && (
@@ -597,7 +599,7 @@ export const GlobalChatDrawer: React.FC = () => {
                             <button
                                 type="button"
                                 onClick={() => setIsFullscreen(prev => !prev)}
-                                className={`p-1.5 rounded-xl transition-all cursor-pointer ${
+                                className={`hidden md:inline-flex p-1.5 rounded-xl transition-all cursor-pointer ${
                                     isBento
                                         ? 'bg-white text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-neutral-100'
                                         : 'bg-[#1a1714] text-[#a8a29e] hover:text-[#f5f3ec] hover:bg-[#24201c] border border-[#2e2924]'

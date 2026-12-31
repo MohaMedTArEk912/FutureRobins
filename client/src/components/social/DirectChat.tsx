@@ -57,16 +57,14 @@ export const DirectChat: React.FC<DirectChatProps> = ({ currentUser, friend, onC
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isFullscreen, onClose]);
 
-    // Lock body scroll when fullscreen
+    // Lock body scroll while DirectChat overlay is open
     useEffect(() => {
-        if (isFullscreen) {
-            const originalOverflow = document.body.style.overflow;
-            document.body.style.overflow = 'hidden';
-            return () => {
-                document.body.style.overflow = originalOverflow;
-            };
-        }
-    }, [isFullscreen]);
+        const originalOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = originalOverflow;
+        };
+    }, []);
 
     // Check friend's online status on mount and when isUserOnline cache changes
     useEffect(() => {
@@ -367,8 +365,8 @@ export const DirectChat: React.FC<DirectChatProps> = ({ currentUser, friend, onC
         >
             <div className={`w-full flex flex-col ${
                 isFullscreen
-                    ? 'h-full max-w-none max-h-none rounded-none'
-                    : 'max-w-md h-[88vh] sm:h-[75vh] min-h-[380px] sm:min-h-[450px] max-h-[650px] rounded-t-3xl sm:rounded-2xl animate-in slide-in-from-bottom-4 zoom-in-95'
+                    ? 'h-dvh max-w-none max-h-none rounded-none'
+                    : 'h-dvh sm:h-[75dvh] sm:max-w-md sm:min-h-[450px] sm:max-h-[650px] rounded-none sm:rounded-2xl animate-in slide-in-from-bottom-4 sm:zoom-in-95'
             } duration-200 overflow-hidden`}>
                 <ChatWindow
                     currentUser={currentUser}

@@ -137,13 +137,13 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     };
 
     return (
-        <div className={`flex flex-col h-full w-full ${isFullscreen ? 'max-w-none rounded-none' : 'max-w-md mx-auto rounded-2xl'} overflow-hidden animate-in fade-in duration-200 ${
+        <div className={`flex flex-col h-full w-full ${isFullscreen ? 'max-w-none rounded-none' : 'max-w-md mx-auto rounded-none sm:rounded-2xl'} overflow-hidden animate-in fade-in duration-200 ${
             isBento
-                ? (isFullscreen ? 'bg-white text-black' : 'bg-white text-black border-[3px] border-black shadow-[6px_6px_0px_#000]')
-                : (isFullscreen ? 'bg-white dark:bg-[#11131f] text-gray-900 dark:text-gray-100' : 'bg-white dark:bg-[#1c1917] shadow-2xl border border-gray-200 dark:border-[#f5f3ec]/16 text-gray-900 dark:text-gray-100')
+                ? (isFullscreen ? 'bg-white text-black' : 'bg-white text-black border-0 sm:border-[3px] border-black sm:shadow-[6px_6px_0px_#000]')
+                : (isFullscreen ? 'bg-white dark:bg-[#11131f] text-gray-900 dark:text-gray-100' : 'bg-white dark:bg-[#1c1917] sm:shadow-2xl border-0 sm:border border-gray-200 dark:border-[#f5f3ec]/16 text-gray-900 dark:text-gray-100')
         }`}>
             {/* Header */}
-            <div className={`p-3 sm:p-4 flex items-center justify-between shrink-0 ${
+            <div className={`px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] sm:p-4 flex items-center justify-between shrink-0 ${
                 isBento
                     ? 'bg-[#fde047] text-black border-b-2 border-black font-mono'
                     : 'bg-sky-600 text-white'
@@ -161,7 +161,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                         <button
                             type="button"
                             onClick={onToggleFullscreen}
-                            className={`p-1.5 sm:p-2 rounded-lg transition-colors cursor-pointer ${
+                            className={`hidden sm:inline-flex p-1.5 sm:p-2 rounded-lg transition-colors cursor-pointer ${
                                 isBento ? 'text-black hover:bg-black/10 border border-black' : 'text-white hover:bg-white/10'
                             }`}
                             title={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Fullscreen Mode'}
@@ -185,7 +185,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             </div>
 
             {/* Messages */}
-            <div ref={messagesContainerRef} className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50 dark:bg-[#0f111a] custom-scrollbar">
+            <div ref={messagesContainerRef} className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-4 bg-gray-50 dark:bg-[#0f111a] custom-scrollbar">
                 <div className={`w-full ${isFullscreen ? 'max-w-4xl mx-auto' : ''} space-y-4`}>
                 {loading ? (
                     <div className="flex justify-center py-10">
@@ -372,7 +372,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
                         onChange={(e) => setInput(e.target.value)}
                         onKeyDown={handleKeyDown}
                         placeholder={placeholder}
-                        className="flex-1 bg-gray-100 dark:bg-[#141210] border-0 rounded-xl p-2.5 sm:p-3 max-h-28 sm:max-h-32 min-h-[40px] sm:min-h-[44px] text-xs sm:text-sm focus:ring-2 focus:ring-sky-500 text-gray-900 dark:text-gray-100 resize-none custom-scrollbar"
+                        className="flex-1 bg-gray-100 dark:bg-[#141210] border-0 rounded-xl p-2.5 sm:p-3 max-h-28 sm:max-h-32 min-h-[40px] sm:min-h-[44px] text-base sm:text-sm focus:ring-2 focus:ring-sky-500 text-gray-900 dark:text-gray-100 resize-none custom-scrollbar"
                     />
                     <button
                         onClick={handleSend}

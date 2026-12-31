@@ -424,7 +424,7 @@ export const BuddyChatPanel: React.FC<{ isFullscreen?: boolean }> = ({ isFullscr
                             onChange={(e) => setInput(e.target.value)}
                             disabled={isSending}
                             placeholder={tx('Ask Buddy for a study plan, topic help, or quiz pick...', 'اسأل رفيقك عن خطة مذاكرة أو كويز...')}
-                            className={`flex-1 py-2 sm:py-2.5 px-3 sm:px-3.5 rounded-xl text-xs sm:text-sm font-medium outline-none transition-all disabled:opacity-60 ${
+                            className={`flex-1 py-2 sm:py-2.5 px-3 sm:px-3.5 rounded-xl text-base sm:text-sm font-medium outline-none transition-all disabled:opacity-60 ${
                                 isBento
                                     ? 'bg-white text-black border-2 border-black shadow-[2px_2px_0px_#000] focus:shadow-[3px_3px_0px_#000]'
                                     : 'bg-[#0a0908] border border-[#2e2924] text-[#f5f3ec] placeholder:text-[#78716c] focus:border-[#bef264]'
@@ -433,7 +433,7 @@ export const BuddyChatPanel: React.FC<{ isFullscreen?: boolean }> = ({ isFullscr
                         <button
                             type="submit"
                             disabled={!input.trim() || isSending}
-                            className={`p-2 sm:p-2.5 rounded-xl font-black transition-all cursor-pointer disabled:opacity-40 shrink-0 ${
+                            className={`p-2.5 rounded-xl font-black transition-all cursor-pointer disabled:opacity-40 shrink-0 ${
                                 isBento
                                     ? 'bg-[#bef264] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000] active:translate-y-0.5'
                                     : 'bg-[#bef264] hover:bg-[#d2fa8a] text-[#0a0908]'

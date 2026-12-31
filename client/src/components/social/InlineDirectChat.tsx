@@ -41,7 +41,7 @@ export const InlineDirectChat: React.FC<InlineDirectChatProps> = ({
 
     return (
         <div className="flex-1 min-w-0 flex flex-col h-full min-h-0">
-            <header className={`px-4 sm:px-6 py-3 border-b flex items-center justify-between gap-3 shrink-0 ${
+            <header className={`px-4 sm:px-6 ${isFullscreen ? 'pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3' : 'py-3'} border-b flex items-center justify-between gap-3 shrink-0 ${
                 isBento ? 'bg-[#bae6fd] border-b-[2.5px] border-black' : 'bg-white/80 dark:bg-[#141210]/90 border-slate-200 dark:border-white/10'
             }`}>
                 <div className="flex items-center gap-3 min-w-0">
@@ -89,7 +89,7 @@ export const InlineDirectChat: React.FC<InlineDirectChatProps> = ({
                 </button>
             </header>
 
-            <div className={`flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-2 custom-scrollbar ${
+            <div className={`flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-4 space-y-2 custom-scrollbar ${
                 isFullscreen ? 'min-h-0' : 'max-h-[480px] min-h-[340px]'
             } ${isBento ? 'bg-[#fafafa]' : 'bg-slate-50/70 dark:bg-[#0b0d16]'}`}>
                 {messages.length === 0 ? (
@@ -118,21 +118,21 @@ export const InlineDirectChat: React.FC<InlineDirectChatProps> = ({
                 <div ref={endRef} />
             </div>
 
-            <form onSubmit={handleSend} className={`p-3 border-t shrink-0 flex items-center gap-2 ${
+            <form onSubmit={handleSend} className={`px-3 pt-3 ${isFullscreen ? 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]' : 'pb-3'} border-t shrink-0 flex items-center gap-2 ${
                 isBento ? 'bg-white border-t-2 border-black' : 'bg-white dark:bg-[#141210] border-slate-200 dark:border-white/10'
             }`}>
                 <input
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     placeholder={`Message ${friend.name}...`}
-                    className={`chat-bare-input flex-1 px-3 py-2 rounded-xl text-sm font-semibold focus:outline-none ${
+                    className={`chat-bare-input flex-1 px-3 py-2 rounded-xl text-base sm:text-sm font-semibold focus:outline-none ${
                         isBento ? 'bg-white border-2 border-black shadow-[2px_2px_0px_#000]' : 'bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white'
                     }`}
                 />
                 <button
                     type="submit"
                     disabled={!input.trim()}
-                    className={`px-3.5 py-2 rounded-xl flex items-center gap-1.5 font-black uppercase text-[11px] tracking-wider cursor-pointer disabled:opacity-45 ${
+                    className={`px-3.5 py-2.5 sm:py-2 rounded-xl flex items-center gap-1.5 font-black uppercase text-[11px] tracking-wider cursor-pointer disabled:opacity-45 ${
                         isBento ? 'bg-[#bef264] text-black border-2 border-black shadow-[2px_2px_0px_#000]' : 'bg-sky-600 text-white'
                     }`}
                 >
