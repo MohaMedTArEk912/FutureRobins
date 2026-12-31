@@ -29,7 +29,7 @@ const ClassPage: React.FC = () => {
 
     if (inPersistentShell) {
         return (
-            <main className={`flex-1 relative w-full max-w-7xl mx-auto px-3 sm:px-6 pt-5 sm:pt-8 md:pt-12 ${
+            <main className={`pwa-bleed-3 flex-1 relative w-full max-w-7xl mx-auto px-3 sm:px-6 pt-5 sm:pt-8 md:pt-12 ${
                 isPwaStandalone ? 'pb-4 xl:pb-8' : 'pb-16 xl:pb-12'
             }`}>
                 <ClassHub user={currentUser} onUpdateUser={refreshUser} />

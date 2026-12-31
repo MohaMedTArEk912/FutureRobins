@@ -217,7 +217,7 @@ const SocialPage: React.FC = () => {
 
     return (
         <PageLayout title={tx('Social', 'الأصدقاء')}>
-            <div className="p-6">
+            <div className="p-3 sm:p-6">
                 <div className="max-w-4xl mx-auto">
                     <FriendList
                         currentUser={currentUser}

@@ -434,27 +434,61 @@ html.pwa-standalone .noir-footer {
 
 /* Mobile PWA Hybrid App Surface: keeps signature Bento/Noir background while flattening oversized box-in-box wrappers */
 @media (max-width: 767px) {
+  html.pwa-standalone {
+    --pwa-bleed: 1rem;
+  }
+
+  html.pwa-standalone .pwa-workspace-panel,
+  html.pwa-standalone .pwa-bleed-3 {
+    --pwa-bleed: 0.75rem;
+  }
+
   /* Flatten oversized outer page-wrapper cards into clean full-bleed sections (never affect dialogs/modals) */
-  html.pwa-standalone main :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
-    margin-left: -1rem;
-    margin-right: -1rem;
+  html.pwa-standalone :is(main, .admin-dashboard) :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
+    margin-left: calc(-1 * var(--pwa-bleed, 1rem));
+    margin-right: calc(-1 * var(--pwa-bleed, 1rem));
     border-radius: 0 !important;
     border-left-width: 0 !important;
     border-right-width: 0 !important;
     box-shadow: none !important;
   }
 
-  html.pwa-standalone main :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface):not(.app-dialog-panel):not(.pwa-edge-list) {
-    padding-left: 1rem !important;
-    padding-right: 1rem !important;
+  html.pwa-standalone :is(main, .admin-dashboard) :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface):not(.app-dialog-panel):not(.pwa-edge-list) {
+    padding-left: var(--pwa-bleed, 1rem) !important;
+    padding-right: var(--pwa-bleed, 1rem) !important;
   }
 
-  html.pwa-standalone.bento main :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
-    background-color: rgba(255, 255, 255, 0.92) !important;
+  html.pwa-standalone.bento :is(main, .admin-dashboard) :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
+    background-color: rgba(255, 255, 255, 0.94) !important;
   }
 
-  html.pwa-standalone.dark main :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
-    background-color: rgba(20, 18, 16, 0.85) !important;
+  html.pwa-standalone.dark :is(main, .admin-dashboard) :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
+    background-color: rgba(20, 18, 16, 0.9) !important;
+  }
+
+  /* Admin & Teacher Workspace: let expanded tabs and bento stage sit flush like native mobile screens */
+  html.pwa-standalone .pwa-workspace-outer {
+    border-radius: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 0 !important;
+    box-shadow: none !important;
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+
+  html.pwa-standalone .pwa-workspace-nav {
+    border-radius: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 0 !important;
+    box-shadow: none !important;
+  }
+
+  html.pwa-standalone .pwa-workspace-panel {
+    border-radius: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 0 !important;
+    border-bottom-width: 0 !important;
+    box-shadow: none !important;
   }
 }
 

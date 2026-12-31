@@ -873,7 +873,7 @@ const NotificationCenter: React.FC<NotificationCenterProps> = ({
                     />
 
                     <div
-                        className={`sm:hidden fixed top-[60px] left-3 right-3 max-w-[420px] mx-auto z-[9999] overflow-hidden flex flex-col max-h-[calc(100dvh-75px)] animate-in fade-in slide-in-from-top-3 duration-200 ${
+                        className={`sm:hidden fixed top-[calc(60px+env(safe-area-inset-top,0px))] left-3 right-3 max-w-[420px] mx-auto z-[9999] overflow-hidden flex flex-col max-h-[calc(100dvh-76px-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] animate-in fade-in slide-in-from-top-3 duration-200 ${
                             isBento
                                 ? 'bg-white text-black border-3 border-black shadow-[6px_6px_0px_#000] rounded-2xl'
                                 : 'bg-white/95 dark:bg-[#141210] backdrop-blur-2xl dark:backdrop-blur-none rounded-3xl shadow-2xl dark:shadow-[0_8px_0_#050504] border border-gray-200/80 dark:border-[1.5px] dark:border-[#2b2722]'

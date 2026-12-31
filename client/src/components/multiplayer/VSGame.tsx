@@ -328,9 +328,9 @@ const VSGame: React.FC<VSGameProps> = ({ quiz, currentUser, opponent, roomId, on
 
     if (gameState === 'waiting') {
         return (
-            <div className="min-h-screen bg-transparent flex flex-col items-center justify-center p-8 text-white relative overflow-hidden p-safe">
+            <div className="min-h-dvh bg-transparent flex flex-col items-center justify-center p-4 sm:p-8 text-white relative overflow-hidden p-safe">
 
-                <div className="z-10 bg-slate-800/50 p-12 rounded-3xl border border-white/10 backdrop-blur-xl shadow-2xl text-center max-w-md w-full animate-in zoom-in duration-500">
+                <div className="z-10 bg-slate-800/50 p-6 sm:p-12 rounded-3xl border border-white/10 backdrop-blur-xl shadow-2xl text-center max-w-md w-full animate-in zoom-in duration-500">
                     <div className="w-24 h-24 mx-auto mb-6 relative">
                         {/* Pulse Rings */}
                         <div className="absolute inset-0 bg-indigo-500 rounded-full animate-ping opacity-25"></div>
@@ -358,8 +358,8 @@ const VSGame: React.FC<VSGameProps> = ({ quiz, currentUser, opponent, roomId, on
 
     if (gameState === 'countdown') {
         return (
-            <div className="min-h-screen bg-indigo-600 flex items-center justify-center relative overflow-hidden p-safe">
-                <div key={countdown} className="text-[15rem] md:text-[20rem] font-black text-white drop-shadow-2xl animate-in zoom-in duration-300">
+            <div className="min-h-dvh bg-indigo-600 flex items-center justify-center relative overflow-hidden p-safe">
+                <div key={countdown} className="text-[12rem] sm:text-[15rem] md:text-[20rem] font-black text-white drop-shadow-2xl animate-in zoom-in duration-300">
                     {countdown > 0 ? countdown : "GO!"}
                 </div>
             </div>
@@ -371,10 +371,10 @@ const VSGame: React.FC<VSGameProps> = ({ quiz, currentUser, opponent, roomId, on
         const isDraw = gameResult?.isDraw;
 
         return (
-            <div className="min-h-screen bg-transparent flex flex-col items-center justify-center text-white relative overflow-hidden p-safe">
+            <div className="min-h-dvh bg-transparent flex flex-col items-center justify-center text-white relative overflow-hidden p-safe">
                 <div className={`absolute inset-0 opacity-40 ${iWon ? 'bg-green-900' : isDraw ? 'bg-yellow-900' : 'bg-red-900'}`}></div>
 
-                <div className="z-10 text-center max-w-lg w-full p-8 bg-black/40 backdrop-blur-xl rounded-3xl border border-white/10 shadow-2xl animate-in fade-in zoom-in duration-500">
+                <div className="z-10 text-center max-w-lg w-full p-6 sm:p-8 mx-4 bg-black/40 backdrop-blur-xl rounded-3xl border border-white/10 shadow-2xl animate-in fade-in zoom-in duration-500">
                     {!gameResult ? (
                         <>
                             <div className="w-20 h-20 mx-auto mb-6 relative">
@@ -418,7 +418,7 @@ const VSGame: React.FC<VSGameProps> = ({ quiz, currentUser, opponent, roomId, on
     }
 
     return (
-        <div className="h-screen w-full bg-gray-900 border-x border-gray-800 flex flex-col md:flex-row overflow-hidden pt-safe pb-safe">
+        <div className="h-dvh w-full bg-gray-900 border-x border-gray-800 flex flex-col md:flex-row overflow-hidden pt-safe pb-safe">
             {/* LEFT SIDE: MY GAME */}
             <div className="flex-1 h-1/2 md:h-full overflow-y-auto border-r border-gray-800 bg-gray-50 dark:bg-[#141210]/50 relative">
                 {/* Badge for Mobile */}

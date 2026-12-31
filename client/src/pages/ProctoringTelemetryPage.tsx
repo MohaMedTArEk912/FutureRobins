@@ -250,7 +250,7 @@ const ProctoringTelemetryPage: React.FC = () => {
 
     return (
         <div
-            className={`min-h-dvh relative pb-8 transition-colors ${
+            className={`min-h-dvh relative pt-safe pb-[max(2rem,env(safe-area-inset-bottom,0px))] transition-colors ${
                 isBento
                     ? 'bg-[#f5f3ec] text-black'
                     : 'bg-slate-50 dark:bg-[#0a0908] text-slate-900 dark:text-slate-100'

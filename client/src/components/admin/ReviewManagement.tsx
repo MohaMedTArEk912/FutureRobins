@@ -189,7 +189,7 @@ const ReviewManagement: React.FC<ReviewManagementProps> = ({
             ) : reviewingAttempt ? (
                 <div className="space-y-6">
                     <div
-                        className={`flex flex-col sm:flex-row justify-between items-center p-5 sm:p-6 sticky top-2 z-20 ${
+                        className={`flex flex-col sm:flex-row justify-between items-center p-3.5 sm:p-6 sticky top-0 sm:top-2 z-20 ${
                             isBento
                                 ? 'bg-white rounded-2xl border-[3px] border-black shadow-[6px_6px_0px_#000]'
                                 : 'bg-white/90 dark:bg-[#1c1917]/95 backdrop-blur-3xl rounded-3xl border border-white/20 dark:border-white/10 shadow-2xl'

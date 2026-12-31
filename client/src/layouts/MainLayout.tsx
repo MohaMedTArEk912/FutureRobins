@@ -74,7 +74,7 @@ const AppShellFrame: React.FC<{
     if (currentUser?.role === 'teacher' && !isQuizOrGame) {
         return (
             <PersistentShellProvider inPersistentShell={false}>
-                <div className={`min-h-dvh lg:h-dvh lg:overflow-hidden flex flex-col transition-colors relative ${teacherStyles.pageShell}`}>
+                <div className={`min-h-dvh lg:h-dvh lg:overflow-hidden flex flex-col transition-colors relative pt-safe pb-safe ${teacherStyles.pageShell}`}>
                     <AmbientBackground />
                     <div
                         aria-hidden={isChromeHidden || undefined}

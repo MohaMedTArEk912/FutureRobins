@@ -1161,7 +1161,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     ]);
 
     const mosaicHeroStrip = (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 px-3 pt-3 sm:px-0 sm:pt-0">
             {[
                 { label: tx('Total Users', 'إجمالي المستخدمين'), value: stats.totalUsers, icon: Users, bentoBg: 'bg-[#93c5fd]', noirAccent: 'text-[#93c5fd]' },
                 { label: tx('Quiz Bank', 'بنك الاختبارات'), value: stats.totalQuizzes, icon: BookOpen, bentoBg: 'bg-[#bef264]', noirAccent: 'text-[#bef264]' },
@@ -1204,13 +1204,13 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     );
 
     return (
-        <div className={`admin-dashboard flex flex-col h-screen font-sans overflow-hidden relative selection:bg-teal-500/30 pt-safe pb-safe pl-safe pr-safe ${
+        <div className={`admin-dashboard flex flex-col h-dvh font-sans overflow-hidden relative selection:bg-teal-500/30 ${
             isBento ? 'bg-transparent text-black' : 'bg-gray-50 dark:bg-[#0a0908]'
         }`}>
             <AmbientBackground />
 
             {/* Top Admin Header */}
-            <div data-snake-wall="top" className={`z-40 sticky top-0 transition-colors ${
+            <div data-snake-wall="top" className={`z-40 sticky top-0 pt-safe pl-safe pr-safe transition-colors ${
                 isBento
                     ? 'bg-white border-b-2 border-black shadow-[0_2px_0px_#000]'
                     : 'bg-white/95 dark:bg-[#11100e] backdrop-blur-2xl dark:backdrop-blur-none border-b border-gray-200/80 dark:border-[#2b2722] shadow-sm dark:shadow-[0_4px_0_#050504]'
@@ -1352,7 +1352,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                             {isSettingsDropdownOpen && (
                                 <div
-                                    className={`absolute right-0 mt-2 w-80 sm:w-88 rounded-2xl z-50 p-2.5 shadow-2xl animate-in fade-in zoom-in-95 duration-150 origin-top-right ${
+                                    className={`absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] sm:w-88 rounded-2xl z-50 p-2.5 shadow-2xl animate-in fade-in zoom-in-95 duration-150 origin-top-right ${
                                         isBento
                                             ? 'bg-white border-[3px] border-black shadow-[6px_6px_0px_#000] text-black'
                                             : 'bg-white/95 dark:bg-[#141210]/95 backdrop-blur-xl border border-gray-200 dark:border-white/10 text-gray-900 dark:text-white shadow-teal-500/10'
@@ -1537,7 +1537,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 : 'bg-[#11100e] border-r border-[#2b2722]'
                         }`}
                     >
-                        <div className={`p-4 flex items-center justify-between border-b ${
+                        <div className={`px-4 pb-3.5 pt-[max(1rem,env(safe-area-inset-top,0px))] flex items-center justify-between border-b ${
                             isBento ? 'border-black bg-[#fde047]' : 'border-[#2b2722]'
                         }`}>
                             <span className="font-black text-sm uppercase tracking-wider">Admin Modules</span>
@@ -1549,7 +1549,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 <X className="w-4 h-4" />
                             </button>
                         </div>
-                        <div className="flex-1 overflow-y-auto p-3 space-y-4">
+                        <div className="flex-1 overflow-y-auto p-3 pb-[max(1rem,env(safe-area-inset-bottom,0px))] space-y-4">
                             {navItems.map((group, idx) => (
                                 <div key={idx} className="space-y-1">
                                     <div className="px-2 text-[10px] font-black uppercase tracking-widest opacity-60">
@@ -1594,9 +1594,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
 
             {/* Main Spatial Bento Stage */}
-            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar relative z-10">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar relative z-10 pb-safe">
                 {notification && (
-                    <div className={`fixed top-16 right-4 z-50 px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 animate-in slide-in-from-right duration-300 border ${
+                    <div className={`fixed top-[calc(4rem+env(safe-area-inset-top,0px))] right-4 z-50 max-w-[calc(100vw-2rem)] px-4 sm:px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-in slide-in-from-right duration-300 border ${
                         isBento
                             ? 'bg-white border-2 border-black shadow-[4px_4px_0px_#000] text-black font-mono font-bold'
                             : notification.type === 'success'
@@ -1610,7 +1610,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                 )}
 
-                <div className="w-full max-w-[1720px] mx-auto px-3 sm:px-6 py-4 sm:py-5 min-h-full flex flex-col">
+                <div className="w-full max-w-[1720px] mx-auto px-0 sm:px-6 pt-0 pb-4 sm:py-5 min-h-full flex flex-col">
                     <AdaptiveBentoWorkspace
                         scope="admin"
                         userId={currentUser.userId}

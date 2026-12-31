@@ -653,16 +653,16 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
         };
 
         return (
-            <div ref={stageRef} className="bento-expanded-stage w-full flex-1 min-h-0 flex flex-col gap-3 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-[0.99] motion-safe:duration-200">
-                <nav aria-label={tx('Workspace modules', 'وحدات مساحة العمل')} className={`${scope === 'teacher' ? 'flex overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap' : 'xl:hidden flex overflow-x-auto no-scrollbar'} items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl ${
+            <div ref={stageRef} className="bento-expanded-stage w-full flex-1 min-h-0 flex flex-col gap-0 sm:gap-3 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-[0.99] motion-safe:duration-200">
+                <nav aria-label={tx('Workspace modules', 'وحدات مساحة العمل')} className={`pwa-workspace-nav ${scope === 'teacher' ? 'flex overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap' : 'xl:hidden flex overflow-x-auto no-scrollbar'} items-center gap-1.5 sm:gap-2 px-2.5 py-2 sm:p-2 rounded-none sm:rounded-2xl border-y sm:border-2 ${
                     isBento
-                        ? 'bg-white/95 border-2 border-black shadow-[3px_3px_0px_#000]'
-                        : 'bg-[#141210]/95 border border-[#2b2722]'
+                        ? 'bg-white/95 border-black sm:shadow-[3px_3px_0px_#000]'
+                        : 'bg-[#141210]/95 border-[#2b2722]'
                 }`}>
                     <button
                         type="button"
                         onClick={minimizeToMosaic}
-                        className={`shrink-0 min-h-11 px-3.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer ${focusRingClass} ${
+                        className={`shrink-0 min-h-9 sm:min-h-11 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer ${focusRingClass} ${
                             isBento
                                 ? 'bg-[#fde047] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
                                 : 'bg-[#bef264] text-[#0a0908]'
@@ -697,33 +697,33 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                     <section
                         aria-label={activeModule.title}
                         data-bento-motion-panel
-                        className={`flex-1 min-w-0 flex flex-col rounded-[1.75rem] overflow-hidden ${
+                        className={`pwa-workspace-panel flex-1 min-w-0 flex flex-col rounded-none sm:rounded-[1.75rem] overflow-hidden ${
                             isBento
-                                ? 'bg-white text-black border-[3px] border-black shadow-[7px_7px_0px_#000]'
-                                : `bg-[#141210] text-[#f5f3ec] border-[1.5px] border-[#2b2722] border-t-[3px] ${activeTone.noirBorder} shadow-[0_8px_0_#050504]`
+                                ? 'bg-white text-black border-0 sm:border-[3px] border-black sm:shadow-[7px_7px_0px_#000]'
+                                : `bg-[#141210] text-[#f5f3ec] border-0 sm:border-[1.5px] border-[#2b2722] border-t-[3px] ${activeTone.noirBorder} sm:shadow-[0_8px_0_#050504]`
                         }`}
                     >
-                        <div className={`grid w-full shrink-0 items-center gap-2.5 sm:gap-3 px-3.5 py-2.5 sm:px-6 sm:py-3 ${
+                        <div className={`grid w-full shrink-0 items-center gap-2 sm:gap-3 px-3 py-2.5 sm:px-6 sm:py-3 ${
                             scope === 'teacher'
                                 ? 'grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_minmax(0,auto)_auto]'
-                                : 'grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'
+                                : 'grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]'
                         } ${
                             isBento
-                                ? `${activeTone.previewBanner} border-b-[2.5px] border-black`
+                                ? `${activeTone.previewBanner} border-b-2 sm:border-b-[2.5px] border-black`
                                 : 'bg-[#191613] border-b border-[#2b2722]'
                         }`}>
                             {scope !== 'teacher' && <div aria-hidden="true" className="hidden lg:block" />}
 
-                            <div className={`flex min-w-0 items-center gap-3 ${scope === 'teacher' ? '' : 'justify-self-center'}`}>
-                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                            <div className={`flex min-w-0 items-center gap-2.5 sm:gap-3 ${scope === 'teacher' ? '' : 'justify-self-start lg:justify-self-center'}`}>
+                                <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${
                                     isBento
-                                        ? 'bg-white text-black border-2 border-black shadow-[2px_2px_0px_#000]'
+                                        ? 'bg-white text-black border-2 border-black shadow-[1.5px_1.5px_0px_#000]'
                                         : `border ${activeTone.noirIcon}`
                                 }`}>
-                                    <ActiveIcon className="w-4.5 h-4.5 stroke-[2.4]" aria-hidden="true" />
+                                    <ActiveIcon className="w-4 h-4 sm:w-4.5 sm:h-4.5 stroke-[2.4]" aria-hidden="true" />
                                 </div>
                                 <div className="min-w-0">
-                                    <h2 className={`text-base sm:text-lg font-black tracking-tight ${scope === 'teacher' ? 'wrap-break-word' : 'truncate'} ${
+                                    <h2 className={`text-sm sm:text-lg font-black tracking-tight ${scope === 'teacher' ? 'wrap-break-word' : 'truncate'} ${
                                         isBento ? `text-black ${bentoMono}` : 'text-[#f5f3ec]'
                                     }`}>
                                         {activeModule.title}
@@ -737,10 +737,10 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                 </div>
                             )}
 
-                            <div className={`flex min-w-0 items-center gap-2 ${
+                            <div className={`flex min-w-0 items-center gap-1.5 sm:gap-2 ${
                                 scope === 'teacher'
                                     ? 'col-start-2 row-start-1 justify-self-end lg:col-start-3'
-                                    : 'flex-wrap justify-center justify-self-center lg:justify-end lg:justify-self-end'
+                                    : 'justify-end justify-self-end'
                             }`}>
                                 {scope !== 'teacher' && workspaceToolbarSlot}
 
@@ -750,19 +750,19 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                                     title={tx('Close tab', 'إغلاق التبويب')}
                                     aria-label={tx('Close tab', 'إغلاق التبويب')}
                                     data-bento-motion-focus
-                                    className={`min-h-11 sm:min-h-9 px-3.5 py-2 sm:py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-all ${focusRingClass} ${
+                                    className={`min-h-9 px-2.5 sm:px-3.5 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-all shrink-0 ${focusRingClass} ${
                                         isBento
                                             ? 'bg-black hover:bg-slate-800 text-[#bef264] border-2 border-black shadow-[2px_2px_0px_#000]'
                                             : 'bg-[#bef264] hover:bg-[#d2fa8a] text-[#0a0908] font-black'
                                     }`}
                                 >
                                     <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                    <span>{tx('Close', 'إغلاق')}</span>
+                                    <span className="hidden sm:inline">{tx('Close', 'إغلاق')}</span>
                                 </button>
                             </div>
                         </div>
 
-                        <div className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-6 ${activeModule.workspaceClassName ?? ''}`}>
+                        <div className={`flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 sm:p-6 ${activeModule.workspaceClassName ?? ''}`}>
                             {activeModule.renderWorkspace()}
                         </div>
                     </section>
@@ -848,11 +848,11 @@ export const AdaptiveBentoWorkspace: React.FC<AdaptiveBentoWorkspaceProps> = ({
                     </aside>
                 )}
 
-                {/* Outer Fixed-Edge Container */}
-                <div className={`flex-1 min-w-0 rounded-3xl sm:rounded-[2rem] p-3 sm:p-5 space-y-3 sm:space-y-3.5 ${
+                {/* Outer Fixed-Edge Container (flat edge-to-edge on mobile, framed card on sm+) */}
+                <div className={`pwa-workspace-outer flex-1 min-w-0 rounded-none sm:rounded-[2rem] px-3 py-2 sm:p-5 space-y-3 sm:space-y-3.5 ${
                     isBento
-                        ? 'bg-white/90 border-[3px] border-black shadow-[7px_7px_0px_#000]'
-                        : 'bg-[#11100e]/90 border-[1.5px] border-[#2b2722] shadow-[0_6px_0_#050504]'
+                        ? 'bg-transparent sm:bg-white/90 border-0 sm:border-[3px] border-black sm:shadow-[7px_7px_0px_#000]'
+                        : 'bg-transparent sm:bg-[#11100e]/90 border-0 sm:border-[1.5px] border-[#2b2722] sm:shadow-[0_6px_0_#050504]'
                 }`}>
                     {/* Minimal Clean Control Bar */}
                     <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">

@@ -453,11 +453,11 @@ export const LiveHostMode: React.FC<LiveHostModeProps> = ({
     }, [room]);
 
     return (
-        <div className={`min-h-screen w-full flex flex-col font-sans overflow-x-hidden bg-transparent ${
+        <div className={`min-h-dvh pb-safe w-full flex flex-col font-sans overflow-x-clip bg-transparent ${
             isBento ? 'text-black' : 'text-slate-900 dark:text-white'
         }`}>
             {/* Slim Top Header */}
-            <header className={`px-4 py-2.5 border-b flex items-center justify-between gap-3 shrink-0 ${
+            <header className={`sticky top-0 z-30 px-3 sm:px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top,0px))] border-b flex items-center justify-between gap-2 sm:gap-3 shrink-0 ${
                 isBento
                     ? 'bg-white border-b-2 border-black'
                     : 'bg-white/90 dark:bg-[#141210]/90 border-slate-200 dark:border-white/10 backdrop-blur-md'

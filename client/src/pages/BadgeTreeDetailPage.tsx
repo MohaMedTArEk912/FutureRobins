@@ -57,7 +57,7 @@ const BadgeTreeDetailPage: React.FC = () => {
     if (loading) {
         return (
             <PageLayout>
-                <div className="flex items-center justify-center min-h-screen">
+                <div className="flex items-center justify-center min-h-dvh">
                     <div className="text-gray-900 dark:text-white text-xl">Loading badge tree...</div>
                 </div>
             </PageLayout>

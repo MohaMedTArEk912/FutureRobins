@@ -124,23 +124,26 @@ const TrackRequestManagement: React.FC<TrackRequestManagementProps> = ({
     });
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-500">
-            {/* Top Stat Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+        <div className="space-y-3.5 sm:space-y-6 animate-in fade-in duration-500">
+            {/* Top Stat Cards (compact inline KPI tiles on mobile, full cards on sm+) */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-5">
                 <div
-                    className={`p-5 relative overflow-hidden ${
+                    className={`p-3 sm:p-5 relative overflow-hidden ${
                         isBento
-                            ? 'bg-[#dbeafe] rounded-2xl border-[2.5px] border-black shadow-[5px_5px_0px_#000]'
-                            : 'bg-[#11151b] rounded-3xl border border-blue-500/35 shadow-sm'
+                            ? 'bg-[#dbeafe] rounded-2xl border-2 sm:border-[2.5px] border-black shadow-[3px_3px_0px_#000] sm:shadow-[5px_5px_0px_#000]'
+                            : 'bg-[#11151b] rounded-2xl sm:rounded-3xl border border-blue-500/35 shadow-sm'
                     }`}
                 >
-                    <div className="flex items-center justify-between mb-3">
-                        <div className={`p-3 rounded-2xl ${isBento ? 'bg-[#60a5fa] border-2 border-black text-black shadow-[2px_2px_0px_#000]' : 'bg-blue-500/15 text-blue-400 border border-blue-500/30'}`}>
-                            <Clock className="w-5 h-5" />
+                    <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
+                        <div className={`p-2 sm:p-3 rounded-xl sm:rounded-2xl ${isBento ? 'bg-[#60a5fa] border-2 border-black text-black shadow-[1.5px_1.5px_0px_#000]' : 'bg-blue-500/15 text-blue-400 border border-blue-500/30'}`}>
+                            <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
+                        </div>
+                        <div className={`sm:hidden text-2xl font-black leading-none ${isBento ? 'text-black' : 'text-blue-400'}`}>
+                            {pendingCount}
                         </div>
                         {pendingCount > 0 && (
                             <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider animate-pulse ${
+                                className={`hidden sm:inline-flex px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider animate-pulse ${
                                     isBento ? 'bg-[#60a5fa] text-black border border-black' : 'bg-blue-600 text-white'
                                 }`}
                             >
@@ -148,82 +151,91 @@ const TrackRequestManagement: React.FC<TrackRequestManagementProps> = ({
                             </span>
                         )}
                     </div>
-                    <div className={`text-[10px] font-black uppercase tracking-widest mb-1 ${isBento ? 'text-black' : 'text-blue-300/80'}`}>
+                    <div className={`text-[10px] font-black uppercase tracking-wider sm:tracking-widest truncate ${isBento ? 'text-black' : 'text-blue-300/80'}`}>
                         {tx('Pending Requests', 'طلبات معلقة')}
                     </div>
-                    <div className={`text-3xl font-black ${isBento ? 'text-black' : 'text-blue-400'}`}>
+                    <div className={`hidden sm:block text-3xl font-black mt-1 ${isBento ? 'text-black' : 'text-blue-400'}`}>
                         {pendingCount}
                     </div>
                 </div>
 
                 <div
-                    className={`p-5 relative overflow-hidden ${
+                    className={`p-3 sm:p-5 relative overflow-hidden ${
                         isBento
-                            ? 'bg-[#dcfce7] rounded-2xl border-[2.5px] border-black shadow-[5px_5px_0px_#000]'
-                            : 'bg-[#111813] rounded-3xl border border-emerald-500/35 shadow-sm'
+                            ? 'bg-[#dcfce7] rounded-2xl border-2 sm:border-[2.5px] border-black shadow-[3px_3px_0px_#000] sm:shadow-[5px_5px_0px_#000]'
+                            : 'bg-[#111813] rounded-2xl sm:rounded-3xl border border-emerald-500/35 shadow-sm'
                     }`}
                 >
-                    <div className="flex items-center justify-between mb-3">
-                        <div className={`p-3 rounded-2xl ${isBento ? 'bg-[#4ade80] border-2 border-black text-black shadow-[2px_2px_0px_#000]' : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'}`}>
-                            <CheckCircle2 className="w-5 h-5" />
+                    <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
+                        <div className={`p-2 sm:p-3 rounded-xl sm:rounded-2xl ${isBento ? 'bg-[#4ade80] border-2 border-black text-black shadow-[1.5px_1.5px_0px_#000]' : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'}`}>
+                            <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                        </div>
+                        <div className={`sm:hidden text-2xl font-black leading-none ${isBento ? 'text-black' : 'text-emerald-400'}`}>
+                            {approvedCount}
                         </div>
                     </div>
-                    <div className={`text-[10px] font-black uppercase tracking-widest mb-1 ${isBento ? 'text-black' : 'text-emerald-300/80'}`}>
+                    <div className={`text-[10px] font-black uppercase tracking-wider sm:tracking-widest truncate ${isBento ? 'text-black' : 'text-emerald-300/80'}`}>
                         {tx('Approved', 'تمت الموافقة')}
                     </div>
-                    <div className={`text-3xl font-black ${isBento ? 'text-black' : 'text-emerald-400'}`}>
+                    <div className={`hidden sm:block text-3xl font-black mt-1 ${isBento ? 'text-black' : 'text-emerald-400'}`}>
                         {approvedCount}
                     </div>
                 </div>
 
                 <div
-                    className={`p-5 relative overflow-hidden ${
+                    className={`p-3 sm:p-5 relative overflow-hidden ${
                         isBento
-                            ? 'bg-[#fee2e2] rounded-2xl border-[2.5px] border-black shadow-[5px_5px_0px_#000]'
-                            : 'bg-[#181112] rounded-3xl border border-red-500/35 shadow-sm'
+                            ? 'bg-[#fee2e2] rounded-2xl border-2 sm:border-[2.5px] border-black shadow-[3px_3px_0px_#000] sm:shadow-[5px_5px_0px_#000]'
+                            : 'bg-[#181112] rounded-2xl sm:rounded-3xl border border-red-500/35 shadow-sm'
                     }`}
                 >
-                    <div className="flex items-center justify-between mb-3">
-                        <div className={`p-3 rounded-2xl ${isBento ? 'bg-[#f87171] border-2 border-black text-black shadow-[2px_2px_0px_#000]' : 'bg-red-500/15 text-red-400 border border-red-500/30'}`}>
-                            <XCircle className="w-5 h-5" />
+                    <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
+                        <div className={`p-2 sm:p-3 rounded-xl sm:rounded-2xl ${isBento ? 'bg-[#f87171] border-2 border-black text-black shadow-[1.5px_1.5px_0px_#000]' : 'bg-red-500/15 text-red-400 border border-red-500/30'}`}>
+                            <XCircle className="w-4 h-4 sm:w-5 sm:h-5" />
+                        </div>
+                        <div className={`sm:hidden text-2xl font-black leading-none ${isBento ? 'text-black' : 'text-red-400'}`}>
+                            {rejectedCount}
                         </div>
                     </div>
-                    <div className={`text-[10px] font-black uppercase tracking-widest mb-1 ${isBento ? 'text-black' : 'text-red-300/80'}`}>
+                    <div className={`text-[10px] font-black uppercase tracking-wider sm:tracking-widest truncate ${isBento ? 'text-black' : 'text-red-300/80'}`}>
                         {tx('Rejected', 'مرفوضة')}
                     </div>
-                    <div className={`text-3xl font-black ${isBento ? 'text-black' : 'text-red-400'}`}>
+                    <div className={`hidden sm:block text-3xl font-black mt-1 ${isBento ? 'text-black' : 'text-red-400'}`}>
                         {rejectedCount}
                     </div>
                 </div>
 
                 <div
-                    className={`p-5 relative overflow-hidden ${
+                    className={`p-3 sm:p-5 relative overflow-hidden ${
                         isBento
-                            ? 'bg-[#f5f3ec] rounded-2xl border-[2.5px] border-black shadow-[5px_5px_0px_#000]'
-                            : 'bg-[#141210] rounded-3xl border border-[#2e2924] shadow-sm'
+                            ? 'bg-[#f5f3ec] rounded-2xl border-2 sm:border-[2.5px] border-black shadow-[3px_3px_0px_#000] sm:shadow-[5px_5px_0px_#000]'
+                            : 'bg-[#141210] rounded-2xl sm:rounded-3xl border border-[#2e2924] shadow-sm'
                     }`}
                 >
-                    <div className="flex items-center justify-between mb-3">
-                        <div className={`p-3 rounded-2xl ${isBento ? 'bg-white border-2 border-black text-black shadow-[2px_2px_0px_#000]' : 'bg-[#1a1714] text-[#f5f3ec] border border-[#2e2924]'}`}>
-                            <Inbox className="w-5 h-5" />
+                    <div className="flex items-center justify-between gap-2 mb-1.5 sm:mb-3">
+                        <div className={`p-2 sm:p-3 rounded-xl sm:rounded-2xl ${isBento ? 'bg-white border-2 border-black text-black shadow-[1.5px_1.5px_0px_#000]' : 'bg-[#1a1714] text-[#f5f3ec] border border-[#2e2924]'}`}>
+                            <Inbox className="w-4 h-4 sm:w-5 sm:h-5" />
+                        </div>
+                        <div className={`sm:hidden text-2xl font-black leading-none ${isBento ? 'text-black' : 'text-[#f5f3ec]'}`}>
+                            {totalRequests}
                         </div>
                     </div>
-                    <div className={`text-[10px] font-black uppercase tracking-widest mb-1 ${isBento ? 'text-black' : 'text-[#a8a29e]'}`}>
+                    <div className={`text-[10px] font-black uppercase tracking-wider sm:tracking-widest truncate ${isBento ? 'text-black' : 'text-[#a8a29e]'}`}>
                         {tx('Total Requests', 'إجمالي الطلبات')}
                     </div>
-                    <div className={`text-3xl font-black ${isBento ? 'text-black' : 'text-[#f5f3ec]'}`}>
+                    <div className={`hidden sm:block text-3xl font-black mt-1 ${isBento ? 'text-black' : 'text-[#f5f3ec]'}`}>
                         {totalRequests}
                     </div>
                 </div>
             </div>
 
             {/* Action & Filter Bar */}
-            <div className="flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center">
+            <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 justify-between items-stretch sm:items-center">
                 {/* Single-Border Search */}
                 <div
-                    className={`flex-1 px-4 py-2.5 flex items-center gap-3 ${
+                    className={`flex-1 px-3.5 py-2.5 flex items-center gap-2.5 ${
                         isBento
-                            ? 'bg-white rounded-2xl border-[2.5px] border-black shadow-[4px_4px_0px_#000]'
+                            ? 'bg-white rounded-2xl border-2 sm:border-[2.5px] border-black shadow-[2px_2px_0px_#000] sm:shadow-[4px_4px_0px_#000]'
                             : 'bg-[#141210] rounded-2xl border border-[#2e2924] shadow-sm focus-within:border-[#bef264]/60'
                     }`}
                 >
@@ -239,8 +251,8 @@ const TrackRequestManagement: React.FC<TrackRequestManagementProps> = ({
                     />
                 </div>
 
-                {/* Status Filter Tabs & Refresh */}
-                <div className="flex flex-wrap items-center gap-2">
+                {/* Status Filter Tabs & Refresh (single horizontally scrollable row on mobile) */}
+                <div className="flex flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar pb-1 sm:pb-0 items-center gap-1.5 sm:gap-2">
                     {(['all', 'pending', 'approved', 'rejected'] as const).map((status) => {
                         const active = statusFilter === status;
                         const bentoClass = active

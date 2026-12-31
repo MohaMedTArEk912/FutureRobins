@@ -890,13 +890,13 @@ const AiJsonStudioPage: React.FC = () => {
     };
 
     return (
-        <div className={`min-h-screen flex flex-col font-sans relative transition-colors ${
+        <div className={`min-h-dvh pb-safe flex flex-col font-sans relative transition-colors ${
             isBento ? 'bg-[#f5f3ec] text-black' : 'bg-[#0a0908] text-[#f5f3ec]'
         }`}>
             <AmbientBackground />
 
             {/* Sticky Top Header */}
-            <header className={`sticky top-0 z-40 px-3 sm:px-6 py-3 ${
+            <header className={`sticky top-0 z-40 px-3 sm:px-6 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] ${
                 isBento
                     ? 'bg-white border-b-[2.5px] border-black'
                     : 'bg-[#141210]/95 backdrop-blur-md border-b border-[#2e2924]'

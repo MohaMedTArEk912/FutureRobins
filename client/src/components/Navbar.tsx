@@ -710,11 +710,11 @@ const Navbar: React.FC<NavbarProps> = ({
                 {isMenuOpen && (
                     <>
                         <div
-                            className="fixed inset-0 top-[53px] sm:top-[57px] bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs dark:backdrop-blur-none z-40 xl:hidden animate-in fade-in duration-200"
+                            className="fixed inset-0 top-[calc(53px+env(safe-area-inset-top,0px))] sm:top-[calc(57px+env(safe-area-inset-top,0px))] bg-slate-900/60 dark:bg-black/80 backdrop-blur-xs dark:backdrop-blur-none z-40 xl:hidden animate-in fade-in duration-200"
                             onClick={() => setIsMenuOpen(false)}
                             aria-hidden="true"
                         />
-                        <div className={`xl:hidden relative z-50 mt-3 p-4 rounded-3xl space-y-4 max-h-[calc(100dvh-76px)] overflow-y-auto custom-scrollbar animate-in slide-in-from-top-2 duration-200 shadow-2xl ${
+                        <div className={`xl:hidden relative z-50 mt-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] rounded-3xl space-y-4 max-h-[calc(100dvh-76px-env(safe-area-inset-top,0px))] overflow-y-auto custom-scrollbar animate-in slide-in-from-top-2 duration-200 shadow-2xl ${
                             isBento
                                 ? 'bg-white text-black border-3 border-black shadow-[6px_6px_0px_#000]'
                                 : 'bg-white dark:bg-[#141210] border border-slate-200/90 dark:border-[1.5px] dark:border-[#2e2924] shadow-2xl dark:shadow-[0_6px_0_#050504]'

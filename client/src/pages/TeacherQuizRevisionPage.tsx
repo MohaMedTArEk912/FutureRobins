@@ -540,7 +540,7 @@ const TeacherQuizRevisionPage: React.FC = () => {
 
     if (loading) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0a0908] text-gray-800 dark:text-white p-6 relative overflow-hidden">
+            <div className="min-h-dvh flex items-center justify-center bg-slate-50 dark:bg-[#0a0908] text-gray-800 dark:text-white p-6 relative overflow-hidden">
                 <AmbientBackground />
                 <div className="text-center space-y-3 relative z-10">
                     <Presentation className="w-12 h-12 mx-auto text-indigo-500 animate-bounce" />
@@ -552,7 +552,7 @@ const TeacherQuizRevisionPage: React.FC = () => {
 
     if (error || !quiz) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0a0908] p-6 relative overflow-hidden">
+            <div className="min-h-dvh flex items-center justify-center bg-slate-50 dark:bg-[#0a0908] p-6 relative overflow-hidden">
                 <AmbientBackground />
                 <div className="max-w-md w-full bg-white dark:bg-[#141210] p-8 rounded-3xl border border-gray-200 dark:border-white/10 text-center space-y-4 shadow-xl relative z-10">
                     <HelpCircle className="w-12 h-12 mx-auto text-red-500" />
@@ -569,12 +569,12 @@ const TeacherQuizRevisionPage: React.FC = () => {
     }
 
     return (
-        <div className={`min-h-screen flex flex-col relative ${
+        <div className={`min-h-dvh pb-safe flex flex-col relative ${
             isBento ? 'bg-[#fdfbf7] text-black' : 'bg-slate-50 dark:bg-[#0a0908] text-gray-900 dark:text-white'
         }`}>
             <AmbientBackground />
             {/* Top Presentation Control Header (Hidden during print) */}
-            <header className={`sticky top-0 z-30 border-b print:hidden transition-colors ${
+            <header className={`sticky top-0 z-30 border-b pt-safe print:hidden transition-colors ${
                 isBento
                     ? 'bg-white border-b-3 border-black shadow-[0_3px_0px_#000]'
                     : 'bg-white/90 dark:bg-[#141210]/90 backdrop-blur-xl border-gray-200 dark:border-white/10 shadow-sm'

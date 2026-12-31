@@ -1040,7 +1040,7 @@ export const ClanHub: React.FC<ClanHubProps> = ({ user, onUpdateUser }) => {
                 )}
 
                 {view === 'my_clan' && (
-                    <div className={`rounded-[1.75rem] sm:rounded-[2.5rem] overflow-hidden ${
+                    <div className={`pwa-edge-surface rounded-[1.75rem] sm:rounded-[2.5rem] overflow-hidden ${
                         isBento
                             ? 'bg-white text-black border-[3px] border-black shadow-[6px_6px_0px_#000]'
                             : 'bg-white dark:bg-[#141210] border border-gray-200 dark:border-white/10 shadow-sm'

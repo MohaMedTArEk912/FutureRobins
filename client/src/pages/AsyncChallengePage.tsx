@@ -97,13 +97,13 @@ const AsyncChallengePage: React.FC = () => {
     };
 
     if (loading || loadingQuizzes) return (
-        <div className="flex items-center justify-center min-h-screen">
+        <div className="flex items-center justify-center min-h-dvh">
             <div className="text-xl">Loading Challenge...</div>
         </div>
     );
 
     if (error) return (
-        <div className="flex items-center justify-center min-h-screen">
+        <div className="flex items-center justify-center min-h-dvh">
             <div className="text-red-500 text-xl">Error: {error}</div>
         </div>
     );
@@ -113,7 +113,7 @@ const AsyncChallengePage: React.FC = () => {
     const quiz = availableQuizzes.find(q => q.id === challengeData.quizId || q._id === challengeData.quizId);
 
     if (!quiz) return (
-        <div className="flex flex-col items-center justify-center min-h-screen gap-4">
+        <div className="flex flex-col items-center justify-center min-h-dvh gap-4">
             <div className="text-xl text-yellow-400">Quiz data not available.</div>
             <p className="text-gray-400">The quiz for this challenge might have been deleted or is not accessible.</p>
             <button

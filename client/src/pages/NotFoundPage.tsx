@@ -18,7 +18,7 @@ const NotFoundPage: React.FC = () => {
     const { inPersistentShell } = usePersistentShell();
 
     return (
-        <div className={inPersistentShell ? 'w-full flex-1 flex flex-col justify-center' : `min-h-screen flex flex-col justify-between transition-colors ${
+        <div className={inPersistentShell ? 'w-full flex-1 flex flex-col justify-center' : `min-h-dvh flex flex-col justify-between transition-colors ${
             isBento
                 ? 'bg-white text-black'
                 : 'bg-slate-50 dark:bg-[#0a0908] text-slate-900 dark:text-slate-100'
