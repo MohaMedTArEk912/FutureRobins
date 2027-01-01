@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import nodemailer from 'nodemailer';
 import { buildAppLink, resolvePublicAppOrigin } from '../utils/appLinks.js';
 
-const publicOrigin = 'https://futurerobins.vercel.app';
+const publicOrigin = 'https://quiz-platform-mt.vercel.app';
 const production = { NODE_ENV: 'production', CLIENT_URL: publicOrigin };
 const learner = 'fixture+student@example.com';
 const sample = { email: learner, name: 'Fixture Learner' };
@@ -119,4 +119,8 @@ test('mail transport does not claim success for invalid, rejected, or unconfigur
   } finally {
     process.env.GMAIL_APP_PASSWORD = key;
   }
+});
+
+test('old app links preserve their destination on the Quiz Platform domain', () => {
+  assert.equal(buildAppLink('https://futurerobins.vercel.app/tracks?topic=js#start', {}, production), publicOrigin + '/tracks?topic=js#start');
 });

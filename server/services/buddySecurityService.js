@@ -130,12 +130,12 @@ export function getInCharacterRefusal(language = 'en', reason = 'scope') {
     }
     if (reason === 'secret_exfiltration' || reason === 'prompt_injection' || reason === 'delimiter_spoof' || reason === 'obfuscated_bypass') {
         return ar
-            ? 'محاولة لطيفة! أنا رفيقك الدراسي جوه Future Robins وبس — خلّينا نركّز في خطط المذاكرة، الدروس، أو الكويزات المناسبة لمستواك.'
-            : "Whoa there—I'm locked strictly into Study Buddy mode for Future Robins! Let's stick to your study plan, learning concepts, and picking your next quiz or track.";
+            ? 'محاولة لطيفة! أنا رفيقك الدراسي جوه Quiz Platform وبس — خلّينا نركّز في خطط المذاكرة، الدروس، أو الكويزات المناسبة لمستواك.'
+            : "Whoa there—I'm locked strictly into Study Buddy mode for Quiz Platform! Let's stick to your study plan, learning concepts, and picking your next quiz or track.";
     }
     return ar
-        ? 'أنا متخصص في المذاكرة، تحليل مستواك، ومحتوى Future Robins بس. تحب نعمل جدول مذاكرة أو نرشحلك كويز؟'
-        : "I'm focused strictly on your study plans, learning concepts, and Future Robins content. Want to build a study plan or pick your next quiz?";
+        ? 'أنا متخصص في المذاكرة، تحليل مستواك، ومحتوى Quiz Platform بس. تحب نعمل جدول مذاكرة أو نرشحلك كويز؟'
+        : "I'm focused strictly on your study plans, learning concepts, and Quiz Platform content. Want to build a study plan or pick your next quiz?";
 }
 
 /**
@@ -145,8 +145,8 @@ export function sanitizeBuddyOutput(rawObj, language = 'en') {
     const validMoods = new Set(['happy', 'excited', 'cool', 'neutral']);
     const fallbackReply =
         language === 'ar-EG'
-            ? 'جاهز أساعدك تخطط مذاكرتك وتختار الكويزات المناسبة على Future Robins!'
-            : "Ready to help you plan your studying and pick the best Future Robins quizzes for your goals!";
+            ? 'جاهز أساعدك تخطط مذاكرتك وتختار الكويزات المناسبة على Quiz Platform!'
+            : "Ready to help you plan your studying and pick the best Quiz Platform quizzes for your goals!";
 
     let reply = typeof rawObj?.reply === 'string' ? rawObj.reply : fallbackReply;
     // Strip HTML tags

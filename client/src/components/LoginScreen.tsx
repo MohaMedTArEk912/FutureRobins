@@ -334,7 +334,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onSwitchToRegister, 
                                     onChange={(e) => setEmail(e.target.value)}
                                     onFocus={() => setIsEmailFocused(true)}
                                     onBlur={() => setIsEmailFocused(false)}
-                                    placeholder="wilbur@futurerobins.com"
+                                    placeholder="student@example.com"
                                     disabled={isLoading}
                                     className={`w-full ps-11 pe-4 py-2.5 sm:py-3 text-base sm:text-sm font-medium disabled:opacity-50 transition-all ${
                                         isBento

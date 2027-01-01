@@ -232,7 +232,7 @@ function finalizeSimultaneousRound(room) {
   room.gameState = 'reveal';
 }
 
-async function mutateRoomAtomically(pin, mutatorFn, maxRetries = 5) {
+async function mutateRoomAtomically(req, pin, mutatorFn, maxRetries = 5) {
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     const doc = await ClassroomRoom.findOne({ pin: String(pin).trim() });
     if (!doc) return { notFound: true };
@@ -242,6 +242,15 @@ async function mutateRoomAtomically(pin, mutatorFn, maxRetries = 5) {
     }
 
     const working = doc.toObject();
+    const command = req.path.split('/').filter(Boolean).pop();
+    const player = working.players.find(p => p.id === req.body?.userId);
+    const host = working.players.find(p => p.id === working.hostId);
+    const owns = p => p && p.sessionDigest === req.classroomDigest;
+    const allowed = command === 'join' ? !player || owns(player)
+      : command === 'leave' ? owns(player)
+      : command === 'submit' ? (player?.isBot ? owns(host) : owns(player))
+      : owns(host);
+    if (!allowed) return { denied:true };
     const outcome = await mutatorFn(working);
     if (outcome?.abort) {
       return outcome;
@@ -348,6 +357,7 @@ export const createRoom = async (req, res) => {
     }
 
     const hostPlayer = {
+      sessionDigest: req.classroomDigest,
       id: safeHostId,
       name: safeHostName,
       role: hostRole,
@@ -414,13 +424,14 @@ export const joinRoom = async (req, res) => {
 
     const cleanId = String(userId || `guest_${crypto.randomBytes(4).toString('hex')}`);
 
-    const result = await mutateRoomAtomically(pin, (room) => {
+    const result = await mutateRoomAtomically(req, pin, (room) => {
       const existingIdx = room.players.findIndex(p => p.id === cleanId);
       if (existingIdx >= 0) {
         room.players[existingIdx].name = cleanName;
         if (role) room.players[existingIdx].role = role;
       } else {
         room.players.push({
+          sessionDigest: req.classroomDigest,
           id: cleanId,
           name: cleanName,
           role: role || 'student',
@@ -442,6 +453,7 @@ export const joinRoom = async (req, res) => {
       }
     });
 
+    if (result.denied) return res.status(403).json({message:'This action belongs to another player.'});
     if (result.notFound) {
       return res.status(404).json({ message: 'Classroom PIN not found or expired' });
     }
@@ -485,7 +497,7 @@ export const updateRoomSettings = async (req, res) => {
     const { pin } = req.params;
     const { mode, hostParticipates, questionTimeSec } = req.body || {};
 
-    const result = await mutateRoomAtomically(pin, (room) => {
+    const result = await mutateRoomAtomically(req, pin, (room) => {
       if (mode === 'turn_based' || mode === 'simultaneous') {
         room.mode = mode;
       }
@@ -506,6 +518,7 @@ export const updateRoomSettings = async (req, res) => {
       }
     });
 
+    if (result.denied) return res.status(403).json({message:'This action belongs to another player.'});
     if (result.notFound) return res.status(404).json({ message: 'Classroom room not found' });
     if (result.conflict) return res.status(409).json({ message: 'Please retry settings update' });
 
@@ -521,7 +534,7 @@ export const togglePracticeBot = async (req, res) => {
     const { pin } = req.params;
     const { action = 'add', botId } = req.body || {};
 
-    const result = await mutateRoomAtomically(pin, (room) => {
+    const result = await mutateRoomAtomically(req, pin, (room) => {
       if (action === 'remove') {
         room.players = room.players.filter(p => !(p.isBot && (!botId || p.id === botId)));
       } else {
@@ -550,6 +563,7 @@ export const togglePracticeBot = async (req, res) => {
       }
     });
 
+    if (result.denied) return res.status(403).json({message:'This action belongs to another player.'});
     if (result.notFound) return res.status(404).json({ message: 'Classroom room not found' });
     if (result.conflict) return res.status(409).json({ message: 'Please retry' });
 
@@ -565,7 +579,7 @@ export const startRoom = async (req, res) => {
     const { pin } = req.params;
     const { mode, hostParticipates } = req.body || {};
 
-    const result = await mutateRoomAtomically(pin, (room) => {
+    const result = await mutateRoomAtomically(req, pin, (room) => {
       if (mode === 'turn_based' || mode === 'simultaneous') {
         room.mode = mode;
       }
@@ -612,6 +626,7 @@ export const startRoom = async (req, res) => {
     });
 
     if (result.abort) return res.status(result.status || 400).json({ message: result.message });
+    if (result.denied) return res.status(403).json({message:'This action belongs to another player.'});
     if (result.notFound) return res.status(404).json({ message: 'Classroom room not found' });
     if (result.conflict) return res.status(409).json({ message: 'Could not start room, please retry' });
 
@@ -630,7 +645,7 @@ export const submitAnswer = async (req, res) => {
       return res.status(400).json({ message: 'userId is required' });
     }
 
-    const result = await mutateRoomAtomically(pin, (room) => {
+    const result = await mutateRoomAtomically(req, pin, (room) => {
       if (room.gameState !== 'question') {
         // Idempotent: return current state if already revealed
         return { noChange: true };
@@ -740,6 +755,7 @@ export const submitAnswer = async (req, res) => {
     });
 
     if (result.abort) return res.status(result.status || 400).json({ message: result.message });
+    if (result.denied) return res.status(403).json({message:'This action belongs to another player.'});
     if (result.notFound) return res.status(404).json({ message: 'Classroom room not found' });
     if (result.conflict) return res.status(409).json({ message: 'Submission conflict, please try again' });
 
@@ -756,7 +772,7 @@ export const revealQuestion = async (req, res) => {
   try {
     const { pin } = req.params;
 
-    const result = await mutateRoomAtomically(pin, (room) => {
+    const result = await mutateRoomAtomically(req, pin, (room) => {
       if (room.gameState !== 'question') {
         return { noChange: true };
       }
@@ -788,6 +804,7 @@ export const revealQuestion = async (req, res) => {
       }
     });
 
+    if (result.denied) return res.status(403).json({message:'This action belongs to another player.'});
     if (result.notFound) return res.status(404).json({ message: 'Classroom room not found' });
     if (result.conflict) return res.status(409).json({ message: 'Could not reveal question, please retry' });
 
@@ -804,7 +821,7 @@ export const nextQuestion = async (req, res) => {
   try {
     const { pin } = req.params;
 
-    const result = await mutateRoomAtomically(pin, (room) => {
+    const result = await mutateRoomAtomically(req, pin, (room) => {
       const totalQuestions = room.quizData?.questions?.length || 0;
       const nextIdx = (room.currentQuestionIndex || 0) + 1;
 
@@ -825,6 +842,7 @@ export const nextQuestion = async (req, res) => {
       room.gameState = 'question';
     });
 
+    if (result.denied) return res.status(403).json({message:'This action belongs to another player.'});
     if (result.notFound) return res.status(404).json({ message: 'Classroom room not found' });
     if (result.conflict) return res.status(409).json({ message: 'Please retry advancing turn' });
 
@@ -843,12 +861,15 @@ export const inviteToRoom = async (req, res) => {
       return res.status(400).json({ message: 'Target user ID is required' });
     }
 
-    const senderName = fromUser?.name || 'Your Teacher';
+    const room = await ClassroomRoom.findOne({pin}).lean();
+    const host = room?.players.find(p=>p.id===room.hostId);
+    if (!host || host.sessionDigest !== req.classroomDigest) return res.status(403).json({message:'Only the host can invite.'});
+    const senderName = host.name || 'Your Teacher';
     const roomTitle = quizTitle || 'Live Arena Session';
     const inviteLink = `/live-arena?pin=${encodeURIComponent(pin)}`;
 
     const invitePayload = {
-      fromUser: { id: fromUser?.id || '', name: senderName },
+      fromUser: { id: host.id, name: senderName },
       pin,
       quizTitle: roomTitle,
       timestamp: Date.now()
@@ -892,7 +913,7 @@ export const leaveRoom = async (req, res) => {
     if (!userId) return res.json({ success: true });
 
     const cleanPin = String(pin).trim();
-    const result = await mutateRoomAtomically(cleanPin, (room) => {
+    const result = await mutateRoomAtomically(req, cleanPin, (room) => {
       const leavingPlayer = room.players.find(p => p.id === userId);
       const wasHost = room.hostId === userId || Boolean(leavingPlayer?.isHost);
       const wasActiveTurn = room.currentTurnUserId === userId;
@@ -940,6 +961,7 @@ export const leaveRoom = async (req, res) => {
       }
     });
 
+    if (result.denied) return res.status(403).json({message:'This action belongs to another player.'});
     if (result?.shouldCloseRoom) {
       await ClassroomRoom.deleteOne({ pin: cleanPin });
       emitRealtimeBackground(`classroom:${cleanPin}`, 'classroom_room_closed', { pin: cleanPin });
@@ -964,7 +986,8 @@ export const closeRoom = async (req, res) => {
   try {
     const { pin } = req.params;
     const cleanPin = String(pin).trim();
-    await ClassroomRoom.deleteOne({ pin: cleanPin });
+    const closed = await ClassroomRoom.deleteOne({pin:cleanPin,players:{$elemMatch:{isHost:true,sessionDigest:req.classroomDigest}}});
+    if (!closed.deletedCount) return res.status(403).json({message:'Only the host can close a room.'});
     emitRealtimeBackground(`classroom:${cleanPin}`, 'classroom_room_closed', { pin: cleanPin });
     const io = req.app?.get?.('io');
     if (io) {

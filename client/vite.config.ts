@@ -21,9 +21,9 @@ export default defineConfig(({ command, mode }) => ({
       injectRegister: null, // pwaUpdater owns registration and protects active sessions.
       manifest: {
         id: '/',
-        name: 'Future Robins',
-        short_name: 'Future Robins',
-        description: 'Future Robins — Master computer science, guided skill tracks, live arenas, and daily coding challenges.',
+        name: 'Quiz Platform',
+        short_name: 'Quiz Platform',
+        description: 'Quiz Platform — Master computer science, guided skill tracks, live arenas, and daily coding challenges.',
         theme_color: '#101333',
         background_color: '#101333',
         display: 'standalone',

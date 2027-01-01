@@ -64,7 +64,7 @@ const allowedOrigins = [
   "http://localhost:5173",
   "http://localhost:3000",
   "https://futurerobins.netlify.app",
-  "https://futurerobins.vercel.app",
+  "https://quiz-platform-mt.vercel.app",
   "https://thequizplatform.netlify.app",
   "https://thequizplatform.vercel.app",
   "https://quiz-platform-dun.vercel.app"
@@ -148,7 +148,7 @@ app.use(cors({
     }
   },
   credentials: true,
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-user-id']
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-user-id', 'X-Classroom-Session']
 }));
 
 // Spend Cap: strict 2mb body parser limit to prevent payload flooding DoS

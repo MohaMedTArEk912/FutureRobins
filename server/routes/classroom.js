@@ -1,7 +1,18 @@
 import express from 'express';
 import * as classroomController from '../controllers/classroomController.js';
 
+import { createHash } from 'node:crypto';
 const router = express.Router();
+
+// Guest and signed-in players both need proof of this tab's room membership.
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  const key = req.get('X-Classroom-Session');
+  if (!/^[a-f0-9]{64}$/.test(key || '')) return res.status(401).json({message:'Reopen the arena to start a session.'});
+  req.classroomDigest = createHash('sha256').update(key).digest('hex');
+  next();
+});
 
 router.get('/active', classroomController.listActiveRooms);
 router.post('/rooms', classroomController.createRoom);

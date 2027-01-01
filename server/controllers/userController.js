@@ -598,7 +598,7 @@ export const getPublicUserProfile = async (req, res) => {
 };
 
 /**
- * Awards capped real Future Robins XP for completed Secret Arcade runs.
+ * Awards capped real Quiz Platform XP for completed Secret Arcade runs.
  * Guarded by per-run (max 150 XP) and per-day (max 500 XP) anti-abuse limits.
  */
 export const claimArcadeXp = async (req, res) => {

@@ -196,7 +196,7 @@ export const createAndSendNotification = async (appOrIo, data) => {
         await sendGeneralAlertEmail({
           email: recipient.email,
           recipientName: recipient.name || recipientId,
-          senderName: newNotification.senderName || 'Future Robins',
+          senderName: newNotification.senderName || 'Quiz Platform',
           title: newNotification.title,
           message: newNotification.message,
           link: newNotification.link || '/'

@@ -140,6 +140,17 @@ export const fetchWithFallback = async (
   urlPath: string,
   options: FetchOptions = {}
 ): Promise<Response> => {
+  if (urlPath.startsWith('/classroom/rooms') && options.method && options.method !== 'GET') {
+    const storageKey = 'fr:classroom:session';
+    let key = sessionStorage.getItem(storageKey);
+    if (!key) {
+      key = Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, '0')).join('');
+      sessionStorage.setItem(storageKey, key);
+    }
+    const headers = new Headers(options.headers);
+    headers.set('X-Classroom-Session', key);
+    options = { ...options, headers };
+  }
   const primaryUrl = apiConfig.primary + urlPath;
   const fallbackUrl = apiConfig.fallback + urlPath;
   const skipFallback = options.skipFallback ?? false;

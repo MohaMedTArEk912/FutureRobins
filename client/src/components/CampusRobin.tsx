@@ -15,7 +15,7 @@ export default function CampusRobin({
       data-quiet={quiet}
       width="24"
       height="22"
-      src="/campus/robin.png"
+      src={portrait ? "/campus/robin.png" : "/favicon.svg"}
       alt=""
     />
   )

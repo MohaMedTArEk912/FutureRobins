@@ -1,4 +1,4 @@
-const productionOrigin = 'https://futurerobins.vercel.app';
+const productionOrigin = 'https://quiz-platform-mt.vercel.app';
 const developmentOrigin = 'http://localhost:5173';
 const legacyAppHost = 'quiz-platform-dun.vercel.app';
 
@@ -44,6 +44,7 @@ export function buildAppLink(path, { fallback = '/', allowExternal = false } = {
     url.origin === origin ||
     isLoopback(url.hostname) ||
     url.hostname === legacyAppHost ||
+    url.hostname === 'futurerobins.vercel.app' ||
     url.origin === productionOrigin
   );
   // Rebase old absolute app links (including local links) while retaining the exact destination.

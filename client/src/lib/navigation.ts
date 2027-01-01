@@ -30,7 +30,7 @@ export function navigateBackSafely(
     }
 }
 
-/** Accept only a route inside Future Robins, including its query and fragment. */
+/** Accept only a route inside Quiz Platform, including its query and fragment. */
 export function getAuthReturnPath(value: unknown): string | null {
     if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
         return null;

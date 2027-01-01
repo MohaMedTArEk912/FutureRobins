@@ -1,14 +1,14 @@
-# Future Robins
+# Quiz Platform
 
-Future Robins is an end-to-end learning platform for students, teachers, and education teams. It brings curriculum design, interactive lessons, quizzes and exams, live classrooms, social learning, competitions, rewards, and progress intelligence into one application.
+Quiz Platform is an end-to-end learning platform for students, teachers, and education teams. It brings curriculum design, interactive lessons, quizzes and exams, live classrooms, social learning, competitions, rewards, and progress intelligence into one application.
 
-[Try the Future Robins live demo](https://futurerobins.vercel.app/demo)
+[Try the Quiz Platform live demo](https://quiz-platform-mt.vercel.app/demo)
 
 Learners can move through structured learning roads, practise independently, join a teacher-led class, compete in live or asynchronous challenges, and understand what to improve next. Teachers can run classes from curriculum planning through delivery and homework review. Administrators can manage the people, content, access, engagement systems, and analytics that support the whole platform.
 
 ## Platform at a glance
 
-| Audience | What Future Robins provides |
+| Audience | What Quiz Platform provides |
 | --- | --- |
 | Learners | Learning roads, quizzes, exams, question pools, live sessions, daily challenges, tournaments, versus games, results, AI help, rewards, profiles, and progress tracking |
 | Teachers | A teaching command center, class and curriculum management, interactive presentation boards, homework workflows, live quiz hosting, AI teaching tools, and class analytics |
@@ -56,7 +56,7 @@ Create content -> Teach or practise -> Assess -> Review results
 
 ### AI-assisted learning and authoring
 
-When a Groq API key is configured, Future Robins adds AI workflows across the platform:
+When a Groq API key is configured, Quiz Platform adds AI workflows across the platform:
 
 - Generate quizzes from uploaded or pasted learning material.
 - Refine existing quiz, road, tournament, badge-tree, and presentation JSON in the AI JSON Studio.

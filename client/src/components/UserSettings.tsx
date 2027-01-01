@@ -438,8 +438,8 @@ const UserSettings: React.FC<UserSettingsProps> = ({ user, onClose, onUpdate, em
                         </div>
                         <p className={`text-[11px] sm:text-xs leading-snug ${isBento ? 'text-gray-700 font-semibold' : 'text-gray-500 dark:text-gray-400'}`}>
                             {tx(
-                                'Set your gender to save your interactive Future Robins companion to your account and device.',
-                                'حدد نوعك لحفظ شخصيتك المرافقة في فيوتشر روبينز داخل حسابك وعلى جهازك.'
+                                'Set your gender to save your interactive Quiz Platform companion to your account and device.',
+                                'حدد نوعك لحفظ شخصيتك المرافقة في منصة الاختبارات داخل حسابك وعلى جهازك.'
                             )}
                         </p>
                     </div>
@@ -458,8 +458,8 @@ const UserSettings: React.FC<UserSettingsProps> = ({ user, onClose, onUpdate, em
             </div>
             <p className={`text-[11px] sm:text-xs leading-snug ${isBento ? 'text-gray-700 font-semibold' : 'text-gray-500 dark:text-gray-400'}`}>
                 {tx(
-                    'Set your gender to save your interactive Future Robins companion to your account and device.',
-                    'حدد نوعك لحفظ شخصيتك المرافقة في فيوتشر روبينز داخل حسابك وعلى جهازك.'
+                    'Set your gender to save your interactive Quiz Platform companion to your account and device.',
+                    'حدد نوعك لحفظ شخصيتك المرافقة في منصة الاختبارات داخل حسابك وعلى جهازك.'
                 )}
             </p>
             <div className="flex flex-col sm:flex-row items-center gap-3.5">

@@ -239,7 +239,7 @@ export const BuddyChatPanel: React.FC<{ isFullscreen?: boolean }> = ({ isFullscr
                             <p className={`text-[10px] font-semibold truncate ${isBento ? 'text-neutral-600' : 'text-[#a8a29e]'}`}>
                                 {isSending
                                     ? tx('Analyzing your stats & study path...', 'بيفحص مستواك ويجهز الخطة...')
-                                    : tx('Study plans, weak topics & Future Robins recommendations', 'خطط مذاكرة، مراجعة نقاط الضعف وترشيحات المنصة')}
+                                    : tx('Study plans, weak topics & Quiz Platform recommendations', 'خطط مذاكرة، مراجعة نقاط الضعف وترشيحات المنصة')}
                             </p>
                         </div>
                     </div>

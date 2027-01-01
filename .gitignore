@@ -51,3 +51,5 @@ public\quizzes
 scripts/
 uploads/
 backups/
+
+.vercel

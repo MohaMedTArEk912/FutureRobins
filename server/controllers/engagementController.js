@@ -2176,7 +2176,7 @@ export const getTournamentInvitePreview = async (req, res) => {
 
     const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
     const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-    const fallbackOrigin = (process.env.CLIENT_URL || 'https://futurerobins.vercel.app').replace(/\/+$/, '');
+    const fallbackOrigin = (process.env.CLIENT_URL || 'https://quiz-platform-mt.vercel.app').replace(/\/+$/, '');
     const origin = host ? `${proto}://${host}` : fallbackOrigin;
 
     const tournament = await Tournament.findOne({ tournamentId: id }).lean();
@@ -2185,8 +2185,8 @@ export const getTournamentInvitePreview = async (req, res) => {
     const previewUrl = `${origin}/t/${encodeURIComponent(id)}`;
     const imageUrl = `${origin}/og-image.png`;
 
-    let title = '🏆 Tournament Invite — Future Robins';
-    let description = 'You are invited to compete in a live Future Robins tournament arena!';
+    let title = '🏆 Tournament Invite — Quiz Platform';
+    let description = 'You are invited to compete in a live Quiz Platform tournament arena!';
 
     if (tournament) {
       title = `🏆 ${tournament.name} — Quiz Tournament`;
@@ -2224,17 +2224,17 @@ export const getTournamentInvitePreview = async (req, res) => {
   <meta name="description" content="${safeDesc}" />
   <meta name="robots" content="noindex" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Future Robins" />
+  <meta property="og:site_name" content="Quiz Platform" />
   <meta property="og:title" content="${safeTitle}" />
   <meta property="og:description" content="${safeDesc}" />
   <meta property="og:url" content="${safePreviewUrl}" />
   <meta property="og:image" content="${safeImageUrl}" />
-  <meta property="og:image:alt" content="Future Robins — Practice computer science" />
+  <meta property="og:image:alt" content="Quiz Platform — Practice computer science" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${safeTitle}" />
   <meta name="twitter:description" content="${safeDesc}" />
   <meta name="twitter:image" content="${safeImageUrl}" />
-  <meta name="twitter:image:alt" content="Future Robins — Practice computer science" />
+  <meta name="twitter:image:alt" content="Quiz Platform — Practice computer science" />
   <meta http-equiv="refresh" content="0;url=${safeTargetPath}" />
   <script>window.location.replace(${JSON.stringify(targetUrl)});</script>
 </head>

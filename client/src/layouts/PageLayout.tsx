@@ -50,7 +50,7 @@ const PageLayout: React.FC<PageLayoutProps> = ({ children, title, showBack, onBa
                 onViewProfile={() => navigate('/profile')}
                 onViewLeaderboard={() => navigate('/leaderboard')}
                 onLogout={handleLogout}
-                title={title || "Future Robins"}
+                title={title || "Quiz Platform"}
                 showBack={showBack}
                 onBack={onBack}
                 showActions={true}

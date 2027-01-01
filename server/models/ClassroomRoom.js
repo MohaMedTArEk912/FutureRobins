@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 const classroomPlayerSchema = new mongoose.Schema({
+  sessionDigest: String,
   id: { type: String, required: true },
   name: { type: String, required: true, trim: true },
   role: { type: String, default: 'student' },
@@ -89,4 +90,4 @@ const classroomRoomSchema = new mongoose.Schema({
 
 classroomRoomSchema.index({ gameState: 1, updatedAt: -1 });
 
-export const ClassroomRoom = mongoose.model('ClassroomRoom', classroomRoomSchema);
+export const ClassroomRoom = mongoose.model('ClassroomRoom', classroomRoomSchema, process.env.VERCEL_ENV === 'preview' ? 'preview_classroomrooms' : 'classroomrooms');
