@@ -343,7 +343,7 @@ const UserSettings: React.FC<UserSettingsProps> = ({ user, onClose, onUpdate, em
         </div>
     );
 
-    const compactThemeLabel = theme === 'bento'
+    const compactThemeLabel = theme === 'campus' ? tx('Night Campus','المدرسة ليلاً') : theme === 'bento'
         ? tx('Bento', 'بينتو')
         : tx('Noir Studio', 'نوار ستوديو');
 

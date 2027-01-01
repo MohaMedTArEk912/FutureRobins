@@ -1,3 +1,4 @@
+import CampusRobin from '../components/CampusRobin'
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { navigateBackSafely } from '../lib/navigation';
@@ -302,7 +303,7 @@ const ProctoringTelemetryPage: React.FC = () => {
                                     </span>
                                 )}
                             </div>
-                            <h1 className="text-sm sm:text-lg font-black tracking-tight truncate mt-0.5">
+                            <CampusRobin quiet/><h1 className="text-sm sm:text-lg font-black tracking-tight truncate mt-0.5">
                                 {attempt ? `${attempt.userName} — ${attempt.quizTitle || 'Quiz'}` : tx('Exam Telemetry Inspector', 'تقرير فحص الامتحان')}
                             </h1>
                         </div>

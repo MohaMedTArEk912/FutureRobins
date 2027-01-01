@@ -463,7 +463,7 @@ html.pwa-standalone .noir-footer {
   }
 
   html.pwa-standalone.dark :is(main, .admin-dashboard) :is(.rounded-\[2\.5rem\], .rounded-\[3rem\], .pwa-edge-surface, .pwa-edge-list):not(.app-dialog-panel) {
-    background-color: rgba(20, 18, 16, 0.9) !important;
+    background-color: var(--campus-panel,rgba(20, 18, 16, 0.9)) !important;
   }
 
   /* Admin & Teacher Workspace: let expanded tabs and bento stage sit flush like native mobile screens */

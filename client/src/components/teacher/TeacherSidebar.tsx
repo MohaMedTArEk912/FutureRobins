@@ -1,3 +1,4 @@
+import CampusRobin from '../CampusRobin'
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -282,7 +283,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
                         title={tx('Teacher Studio', 'استوديو المدرس')}
                     >
                         <div className="shrink-0">
-                            <Avatar config={user.avatar} size="sm" className="w-9 h-9" />
+                            {styles.theme==="campus"?<CampusRobin/>:<Avatar config={user.avatar} size="sm" className="w-9 h-9" />}
                         </div>
                         {!compact && (
                             <div className="min-w-0">
@@ -534,7 +535,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
                     )}
                     <div className="min-w-0">
                         <div className="flex items-center gap-1.5 text-xs font-black truncate">
-                            <MobileHeaderIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            {styles.theme==="campus"?<CampusRobin/>:<MobileHeaderIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                             <span className="truncate">{mobileHeaderLabel}</span>
                         </div>
                         {selectedSummary && (

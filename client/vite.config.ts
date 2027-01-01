@@ -24,8 +24,8 @@ export default defineConfig(({ command, mode }) => ({
         name: 'Future Robins',
         short_name: 'Future Robins',
         description: 'Future Robins — Master computer science, guided skill tracks, live arenas, and daily coding challenges.',
-        theme_color: '#0a0908',
-        background_color: '#0a0908',
+        theme_color: '#101333',
+        background_color: '#101333',
         display: 'standalone',
         display_override: ['window-controls-overlay', 'standalone', 'minimal-ui'],
         launch_handler: {

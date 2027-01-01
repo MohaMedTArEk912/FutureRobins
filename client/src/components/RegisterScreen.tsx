@@ -31,7 +31,7 @@ interface RegisterScreenProps {
 const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToLogin }) => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
-    const { isBento } = useTheme();
+    const { isBento,theme } = useTheme();
     const { isArabic, tx } = useLanguage();
 
     const [step, setStep] = useState<'details' | 'verify'>('details');
@@ -328,7 +328,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
                         />
                     </div>
 
-                    {/* Interactive Boy / Girl Character Switcher */}
+                    {theme !== 'campus' && (
                     <div className={`inline-flex items-center gap-1.5 p-1.5 rounded-2xl mb-5 ${
                         isBento
                             ? 'bg-white border-[2.5px] border-black shadow-[4px_4px_0px_#000]'
@@ -362,7 +362,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
                                 </button>
                             );
                         })}
-                    </div>
+                    </div>)}
 
                     <div className="text-center space-y-2">
                         <h1 className={`text-4xl font-extrabold tracking-tight ${
@@ -517,7 +517,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
                     {step === 'details' ? (
                         <form onSubmit={handleRequestSubmit} noValidate className="space-y-3 sm:space-y-4">
                             <div>
-                                <label className={labelClass}>{tx('Character Companion', 'الشخصية المرافقة')}</label>
+                                <label className={labelClass}>{theme==='campus' ? tx('Profile avatar','صورة الحساب') : tx('Character Companion', 'الشخصية المرافقة')}</label>
                                 <div className="grid grid-cols-2 gap-2.5">
                                     {(['male', 'female'] as const).map((g) => {
                                         const active = gender === g;
@@ -542,7 +542,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ onVerified, onSwitchToL
                                                 }`}
                                             >
                                                 <span>{g === 'male' ? tx('Boy', 'ولد') : tx('Girl', 'بنت')}</span>
-                                                <span className="opacity-65 text-[10px]">
+                                                <span hidden={theme==="campus"} className="opacity-65 text-[10px]">
                                                     ({g === 'male' ? (isBento ? 'Lewis' : 'Wilbur') : (isBento ? 'Robin' : 'Franny')})
                                                 </span>
                                             </button>

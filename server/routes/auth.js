@@ -18,7 +18,7 @@ router.post('/forgot-password', authController.forgotPassword);
 router.post('/verify-reset-code', authController.verifyResetCode);
 router.post('/reset-password', authController.resetPassword);
 router.post('/change-password', authController.changePassword);
-router.post('/admin/change-user-password', authController.adminChangeUserPassword);
+router.post('/admin/change-user-password', verifyAdmin, authController.adminChangeUserPassword);
 router.post('/admin/create-user', verifyAdmin, authController.adminCreateUser);
 
 export default router;

@@ -1,3 +1,4 @@
+import CampusRobin from '../components/CampusRobin'
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -607,7 +608,7 @@ const TeacherQuizRevisionPage: React.FC = () => {
                                     {quiz.questions?.length || 0} Questions · {quiz.category}
                                 </span>
                             </div>
-                            <h1 className="text-base sm:text-lg font-black truncate mt-0.5">
+                            <CampusRobin quiet/><h1 className="text-base sm:text-lg font-black truncate mt-0.5">
                                 {quiz.title}
                             </h1>
                         </div>

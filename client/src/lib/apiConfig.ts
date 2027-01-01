@@ -14,21 +14,27 @@ export interface ApiConfig {
   healthCheckInterval: number;
 }
 
-const resolvePrimaryUrl = (): string => {
-  const envUrl = (import.meta.env.VITE_API_URL || '').trim();
-  if (envUrl) {
-    return envUrl.endsWith('/') ? envUrl.slice(0, -1) : envUrl;
-  }
-  return '/api';
+const isLocalBrowserOrigin = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
 };
 
-const resolveFallbackUrl = (): string => {
-  const envUrl = (import.meta.env.VITE_FALLBACK_API_URL || '').trim();
-  if (envUrl) {
-    return envUrl.endsWith('/') ? envUrl.slice(0, -1) : envUrl;
+const isLoopbackApiUrl = (url: string): boolean =>
+  /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/|$)/i.test(url);
+
+const sanitizeApiUrl = (rawUrl: string): string => {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '/api';
+  if (isLoopbackApiUrl(trimmed) && !isLocalBrowserOrigin()) {
+    return '/api';
   }
-  return '/api';
+  return trimmed.endsWith('/') ? trimmed.slice(0, -1) : trimmed;
 };
+
+const resolvePrimaryUrl = (): string => sanitizeApiUrl(import.meta.env.VITE_API_URL || '');
+
+const resolveFallbackUrl = (): string => sanitizeApiUrl(import.meta.env.VITE_FALLBACK_API_URL || '');
 
 export const apiConfig: ApiConfig = {
   primary: resolvePrimaryUrl(),

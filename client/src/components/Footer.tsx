@@ -610,7 +610,7 @@ const Footer: React.FC = () => {
                             >
                                 {tx('FAQ', 'الأسئلة الشائعة')}
                             </button>
-                            {theme === 'dark' && !isBento && (
+                            {theme !== 'bento' && !isBento && (
                                 <button
                                     type="button"
                                     onClick={launchNoirSnake}

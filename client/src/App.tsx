@@ -1,3 +1,4 @@
+import CampusSky from './components/CampusSky'
 import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
@@ -105,6 +106,7 @@ const App: React.FC = () => {
   return (
     <ErrorBoundary>
       <Router>
+        <CampusSky />
         <ScrollToTop />
         <AuthProvider>
           <LanguageAccountSync />
@@ -141,7 +143,7 @@ const App: React.FC = () => {
                               </AdminRoute>
                             } />
 
-                            <Route path="/admin/proctoring/:attemptId" element={<ProtectedRoute><ProctoringTelemetryPage /></ProtectedRoute>} />
+                            <Route path="/admin/proctoring/:attemptId" element={<AdminRoute><ProctoringTelemetryPage /></AdminRoute>} />
                             <Route path="/attempts/:attemptId/inspect" element={<ProtectedRoute><ProctoringTelemetryPage /></ProtectedRoute>} />
 
                             <Route path="/admin/quiz/:quizId/revision" element={

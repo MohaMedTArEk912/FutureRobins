@@ -1,0 +1,230 @@
+.campus-buddy {
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+html[data-theme='campus'] {
+  --noir-grain-svg: none;
+  --noir-dot-svg: none;
+  --noir-hatch-svg: none;
+  --noir-groove-svg: none;
+}
+.campus-mark {
+  display: none;
+}
+html[data-theme='campus'] .campus-mark {
+  display: block;
+  width: 28px;
+  image-rendering: pixelated;
+}
+.campus-night,
+.campus-swatch {
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  background-color: #101333;
+  background-image: url('/campus/summit.png'), url('/campus/valley.png');
+  background-size: cover;
+  background-position: 74% bottom;
+}
+.campus-swatch {
+  min-height: 56px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  padding: 8px;
+}
+.campus-swatch img {
+  width: 35%;
+}
+.campus-night {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: -1;
+}
+.campus-night:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #0a1036bf;
+}
+.campus-night i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  background: #fff6c3;
+  left: 30%;
+  top: 18%;
+  box-shadow:
+    14vw 11vh #fff,
+    41vw 16vh #ffe099,
+    -24vw 23vh #fff,
+    52vw -8vh #fff;
+}
+.campus-night i + i {
+  left: 38%;
+  top: 10%;
+  animation-delay: -2s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .campus-night i {
+    animation: campus-glow 4s alternate infinite;
+  }
+}
+@keyframes campus-glow {
+  to {
+    opacity: 0.15;
+    transform: translateY(-5px);
+  }
+}
+
+html[data-theme='campus'] {
+  --campus-ink: #0c102b;
+  --campus-shadow: #06091e;
+  --campus-well: #101433;
+  --campus-panel: #171c42;
+  --campus-raised: #222952;
+  --campus-hover: #313969;
+  --campus-line: #424d80;
+  --campus-paper: #fff9eb;
+  --campus-secondary: #d9ddfb;
+  --campus-muted: #bac1e6;
+  --campus-gold: #ffcf68;
+  --campus-sun: #ffdf95;
+  --campus-amber: #ffb84a;
+  --campus-sky: #96dbff;
+  --noir-lime-soft: #ffcf6824;
+  --noir-yellow-soft: #ffcf6824;
+  --noir-border: #414a77;
+  --noir-border-strong: #606d9f;
+  background: #0c102b;
+  color-scheme: dark;
+}
+html[data-theme='campus'] #root {
+  isolation: isolate;
+  min-height: 100dvh;
+}
+html[data-theme='campus']
+  #root
+  :is(.min-h-dvh, .min-h-screen):not(.fixed, .absolute, [role='dialog']) {
+  background-color: transparent !important;
+}
+html[data-theme='campus'] .campus-mark {
+  height: auto;
+  flex: none;
+  width: 26px;
+}
+html[data-theme='campus'] .campus-mark[data-quiet='true'] {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline: 5px;
+}
+.campus-portrait {
+  image-rendering: pixelated;
+  width: min(61%, 215px);
+  height: auto;
+  object-fit: contain;
+  transform-origin: 50% 90%;
+  margin: auto;
+}
+.campus-night span {
+  position: absolute;
+  background: #ffeab2;
+  top: 12%;
+  left: 88%;
+  width: 34px;
+  height: 2px;
+  opacity: 0;
+}
+@keyframes campus-hop {
+  0%,
+  67%,
+  84%,
+  100% {
+    transform: none;
+  }
+  72% {
+    transform: scale(1.05, 0.92);
+  }
+  77% {
+    transform: translateY(-12%) rotate(4deg);
+  }
+}
+@keyframes campus-streak {
+  0% {
+    transform: rotate(-28deg);
+    opacity: 0;
+  }
+  5% {
+    opacity: 0.85;
+  }
+  20%,
+  100% {
+    transform: translate(-28vw, 15vw) rotate(-28deg);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .campus-night span {
+    animation: campus-streak 11s 1s both;
+  }
+  .campus-portrait[data-quiet='false'],
+  .campus-mark[data-quiet='false'] {
+    animation: campus-hop 4s steps(10) 1;
+  }
+  button:hover .campus-mark {
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme='campus'] {
+    scroll-behavior: auto;
+  }
+  html[data-theme='campus']
+    :is(.animate-bounce, .animate-pulse, .animate-ping, .animate-in) {
+    animation: none !important;
+  }
+  html[data-theme='campus'] :is(button, a, [role='button']) {
+    transition-property: color, background-color, opacity !important;
+  }
+}
+html[data-theme='campus'] :focus-visible {
+  outline: 2px solid #97e8ff;
+  outline-offset: 3px;
+}
+@media (max-width: 767px) {
+  .campus-night {
+    background-position: 71% bottom;
+  }
+  html[data-theme='campus'] .campus-mark {
+    width: 22px;
+  }
+  html[data-theme='campus'] :is(header, nav) button[aria-label] {
+    min-height: 40px;
+  }
+  html[data-theme='campus']
+    :is(input, select, textarea):not([type='checkbox'], [type='radio']) {
+    font-size: 16px;
+  }
+}
+@media (min-width: 768px) {
+  .campus-swatch {
+    min-height: 116px;
+  }
+}
+@media print {
+  .campus-night,
+  .campus-mark {
+    display: none !important;
+  }
+}
+
+@font-face {
+  font-family: CampusOutfit;
+  src: url('/fonts/outfit.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+html[data-theme='campus'] body {
+  font-family: CampusOutfit, Outfit, system-ui, sans-serif;
+}

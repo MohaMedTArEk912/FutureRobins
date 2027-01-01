@@ -8,12 +8,13 @@ const NOIR_STAGE_GRAIN =
     "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23s)' opacity='0.06'/%3E%3C/svg%3E\")";
 
 export const AmbientBackground: React.FC = React.memo(() => {
-    const { isBento } = useTheme();
+    const { isBento, theme } = useTheme();
     const { activeGame, phase } = useSecretGame();
     const { isPwaStandalone } = usePwaStandalone();
     const pauseBentoShapes = activeGame === 'bento-arcade' && phase === 'active';
     const pauseNoirSnake = activeGame === 'noir-snake' && phase === 'active';
 
+    if (theme === 'campus') return null;
     return (
         <div
             className="ambient-background fixed inset-0 overflow-hidden pointer-events-none z-0 select-none"

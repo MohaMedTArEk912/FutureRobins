@@ -97,7 +97,7 @@ class PwaUpdater {
                     this.setupUpdateTriggers(registration);
                     void workers.ready.then(() => this.setState({ offlineReady: true }));
                 }).catch((error: unknown) => {
-                    console.error('[PWA] Service Worker registration failed:', error);
+                    console.debug('[PWA] Service Worker registration skipped:', error);
                 });
             } else {
                 // In dev mode, clean up any lingering service worker from prior preview builds

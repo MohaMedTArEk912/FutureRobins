@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Moon, LayoutGrid } from 'lucide-react';
+import { Check, Stars, Moon, LayoutGrid } from 'lucide-react';
 import { useTheme, type AppTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -15,6 +15,7 @@ interface ThemePreviewOption {
 }
 
 const THEMES: ThemePreviewOption[] = [
+    {id:'campus',title:'Night Campus', arTitle:'المدرسة ليلاً', subtitle:'A starlit observatory, warm windows and a pixel robin.', arSubtitle:'سماء مرصعة بالنجوم ومرصد مضيء وطائر روبن', tag:'Default', arTag:'الافتراضي', icon:Stars},
     {
         id: 'dark',
         title: 'Noir Studio',
@@ -46,11 +47,11 @@ const ThemeSkeletonPreviewCards: React.FC<ThemeSkeletonPreviewCardsProps> = ({ o
     const { tx } = useLanguage();
 
     return (
-        <div className="grid w-full shrink-0 gap-2 md:grid-cols-2 md:gap-4">
+        <div className="grid w-full shrink-0 gap-2 md:grid-cols-3 md:gap-3">
             {THEMES.map((item) => {
                 const isSelected = currentTheme === item.id;
                 const Icon = item.icon;
-                const isCardDark = item.id === 'dark';
+                const isCardDark = item.id !== 'bento';
 
                 return (
                     <div
@@ -107,7 +108,7 @@ const ThemeSkeletonPreviewCards: React.FC<ThemeSkeletonPreviewCardsProps> = ({ o
                                 </span>
                             </div>
 
-                            {/* Visual Wireframe Skeleton */}
+                            {item.id==='campus' ? <div aria-hidden="true" className="campus-swatch"><img alt="" src="/campus/robin.png" /></div> : (
                             <div aria-hidden="true" className={`w-full overflow-hidden rounded-xl transition-all p-1 md:mb-2.5 md:p-2 [@media(max-height:400px)]:md:mb-0 ${
                                 isCardDark
                                     ? 'bg-[#0a0908] border border-[#f5f3ec]/14 shadow-inner'
@@ -185,7 +186,7 @@ const ThemeSkeletonPreviewCards: React.FC<ThemeSkeletonPreviewCardsProps> = ({ o
                                         <div className={`w-8 h-2 rounded-full ${isCardDark ? 'bg-[#fde047]' : 'bg-black'}`} />
                                     </div>
                                 </div>
-                            </div>
+                            </div>)}
 
                             <p className="text-xs opacity-75 font-medium leading-relaxed hidden md:block [@media(max-height:400px)]:md:hidden">
                                 {tx(item.subtitle, item.arSubtitle)}

@@ -547,6 +547,13 @@ export const getAttemptDetails = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Attempt not found' });
     }
 
+    const caller = req.user;
+    const isStaff = Boolean(caller && (caller.role === 'admin' || caller.role === 'teacher' || caller.isAdmin === true));
+    const isOwner = Boolean(caller && String(attempt.userId) === String(caller.userId));
+    if (!isStaff && !isOwner) {
+      return res.status(403).json({ success: false, message: 'Forbidden: You do not have permission to inspect this attempt' });
+    }
+
     // Find the quiz to populate questions & explanations
     let quiz = await Quiz.findOne({ id: attempt.quizId }).lean();
     if (!quiz) {

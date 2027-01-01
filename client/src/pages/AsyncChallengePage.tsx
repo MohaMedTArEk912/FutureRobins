@@ -1,3 +1,4 @@
+import CampusRobin from '../components/CampusRobin'
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import QuizTaking from '../components/QuizTaking';
@@ -97,13 +98,13 @@ const AsyncChallengePage: React.FC = () => {
     };
 
     if (loading || loadingQuizzes) return (
-        <div className="flex items-center justify-center min-h-dvh">
+        <div className="flex items-center justify-center min-h-dvh"><CampusRobin quiet/>
             <div className="text-xl">Loading Challenge...</div>
         </div>
     );
 
     if (error) return (
-        <div className="flex items-center justify-center min-h-dvh">
+        <div className="flex items-center justify-center min-h-dvh"><CampusRobin quiet/>
             <div className="text-red-500 text-xl">Error: {error}</div>
         </div>
     );

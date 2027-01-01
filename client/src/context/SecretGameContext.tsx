@@ -34,7 +34,7 @@ function getRestoredGame(currentTheme: string): SecretGameId | null {
     try {
         const raw = sessionStorage.getItem(SECRET_GAME_STORAGE_KEY);
         if (raw === 'bento-arcade' && currentTheme === 'bento') return 'bento-arcade';
-        if (raw === 'noir-snake' && currentTheme === 'dark') return 'noir-snake';
+        if (raw === 'noir-snake' && currentTheme !== 'bento') return 'noir-snake';
     } catch {
         // ignore storage errors
     }
@@ -103,8 +103,8 @@ export const SecretGameProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     );
 
     const launchNoirSnake = useCallback(() => {
-        // Strictly Dark Mode (Noir Studio) only
-        if (theme !== 'dark') return;
+        // Both dark themes share the existing arcade
+        if (theme === 'bento') return;
         launchGame('noir-snake');
     }, [theme, launchGame]);
 
@@ -142,7 +142,7 @@ export const SecretGameProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Safety guard: immediately close the active secret game if the user switches to the other theme
     useEffect(() => {
         const mismatch =
-            (activeGame === 'noir-snake' && theme !== 'dark') ||
+            (activeGame === 'noir-snake' && theme === 'bento') ||
             (activeGame === 'bento-arcade' && theme !== 'bento');
         if (mismatch) {
             clearPendingTimer();
