@@ -14,7 +14,6 @@ import {
     Award,
     Zap,
     Target,
-    Bell,
     ChevronRight,
     ArrowLeft,
     BookOpen,
@@ -211,7 +210,7 @@ const UserRoads: React.FC<UserRoadsProps> = ({ quizzes: quizzesProp, subjects: s
 
     const isRoadUnlocked = useCallback((subjectId: string) => {
         if (!subjectId) return false;
-        if (isGuest || user.role === 'admin' || user.role === 'teacher' || user.isAdmin) return true;
+        if (isGuest || user.role === 'admin' || user.isAdmin) return true;
         const unlocked = (user.unlockedTracks || []).map(id => id.toString());
         const primary = user.primaryTrackId?.toString();
         const idStr = subjectId.toString();
@@ -221,11 +220,32 @@ const UserRoads: React.FC<UserRoadsProps> = ({ quizzes: quizzesProp, subjects: s
     const isInitialTrackSelectionNeeded =
         !isGuest &&
         user.role !== 'admin' &&
-        user.role !== 'teacher' &&
         !user.isAdmin &&
         subjectsProp.length > 0 &&
         !user.primaryTrackId &&
         (!user.unlockedTracks || user.unlockedTracks.length === 0);
+
+    const unlockedSubjectsList = useMemo(
+        () => subjectsProp.filter((s) => isRoadUnlocked(s._id)),
+        [subjectsProp, isRoadUnlocked]
+    );
+
+    const showAllTracksMode = searchParams.get('allTracks') === '1';
+
+    // Focus Dashboard: automatically open into the user's current active track
+    useEffect(() => {
+        if (selectedSubjectId || showAllTracksMode || isInitialTrackSelectionNeeded) return;
+        if (unlockedSubjectsList.length === 0) return;
+
+        const primaryId = user.primaryTrackId?.toString();
+        const preferred =
+            (primaryId && unlockedSubjectsList.find((s) => s._id.toString() === primaryId)) ||
+            unlockedSubjectsList[0];
+
+        if (preferred) {
+            setSearchParams({ subject: preferred._id, tab: searchParams.get('tab') || 'quizzes' }, { replace: true });
+        }
+    }, [selectedSubjectId, showAllTracksMode, isInitialTrackSelectionNeeded, unlockedSubjectsList, user.primaryTrackId, searchParams, setSearchParams]);
 
     const loadMyRequests = useCallback(async () => {
         if (isGuest || user.role === 'admin' || user.isAdmin || !user.userId) return;
@@ -244,7 +264,7 @@ const UserRoads: React.FC<UserRoadsProps> = ({ quizzes: quizzesProp, subjects: s
 
     const setSelectedSubjectId = useCallback((id: string | null) => {
         if (id === null) {
-            setSearchParams({});
+            setSearchParams({ allTracks: '1' });
         } else {
             if (!isRoadUnlocked(id)) {
                 const targetSub = subjectsProp.find(s => s._id === id);
@@ -936,26 +956,6 @@ const UserRoads: React.FC<UserRoadsProps> = ({ quizzes: quizzesProp, subjects: s
                     </div>
                 </div>
 
-                {/* Clan Invites Banner */}
-                {user.clanInvites && user.clanInvites.length > 0 && (
-                    <div onClick={() => navigate('/clans')} className="mb-8 cursor-pointer relative overflow-hidden glass-card border border-indigo-500/30 rounded-3xl p-5 shadow-lg group">
-                        <div className="relative flex items-center justify-between">
-                            <div className="flex items-center gap-4">
-                                <div className="w-10 h-10 bg-indigo-600/10 rounded-xl flex items-center justify-center text-indigo-500">
-                                    <Bell className="w-5 h-5 animate-pulse" />
-                                </div>
-                                <div>
-                                    <h3 className="text-sm font-bold text-slate-900 dark:text-white">Class Invitation</h3>
-                                    <p className="text-slate-500 dark:text-slate-400 text-xs font-medium">
-                                        You have been invited to join <span className="text-indigo-500 font-semibold">{user.clanInvites[0].clanName}</span>.
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="px-3 py-1.5 bg-indigo-600 text-white rounded-xl font-bold text-xs shadow-sm">View</div>
-                        </div>
-                    </div>
-                )}
-
                 {/* Refresh Data Button */}
                 {onRefreshData && (
                     <div className="mb-6 flex justify-end">
@@ -1379,6 +1379,31 @@ const UserRoads: React.FC<UserRoadsProps> = ({ quizzes: quizzesProp, subjects: s
                                     }`}>
                                         {activeSubject?.title}
                                     </h2>
+                                    {unlockedSubjectsList.length > 1 && (
+                                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                                            {unlockedSubjectsList.map((track) => {
+                                                const isCurrent = track._id === selectedSubjectId;
+                                                return (
+                                                    <button
+                                                        key={track._id}
+                                                        type="button"
+                                                        onClick={() => setSelectedSubjectId(track._id)}
+                                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                                            isCurrent
+                                                                ? isBento
+                                                                    ? 'bg-[#fde047] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
+                                                                    : 'bg-[#bef264] text-[#0a0908]'
+                                                                : isBento
+                                                                    ? 'bg-white text-black/80 border border-black/40 hover:bg-black/5'
+                                                                    : 'bg-[#1c1917] text-[#a8a29e] border border-[#2e2924] hover:text-[#f5f3ec]'
+                                                        }`}
+                                                    >
+                                                        {track.title}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 

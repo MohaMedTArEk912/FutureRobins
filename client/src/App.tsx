@@ -4,11 +4,10 @@ import { AuthProvider } from './context/AuthContext';
 import { DataProvider } from './context/DataContext';
 import { SocketProvider } from './context/SocketContext';
 import { NotificationProvider } from './context/NotificationContext';
-import { ChatProvider } from './context/ChatContext';
 import { NavArrangementProvider } from './context/NavArrangementContext';
 import { UserProfileModalProvider } from './context/UserProfileModalContext';
 import { SecretGameProvider } from './context/SecretGameContext';
-import { ProtectedRoute, AdminRoute, StaffRoute } from './components/RouteGuards';
+import { ProtectedRoute, AdminRoute } from './components/RouteGuards';
 import MainLayout from './layouts/MainLayout';
 import PageLoader from './components/PageLoader.tsx';
 import { AiJobProvider } from './contexts/AiJobContext';
@@ -41,20 +40,15 @@ const TournamentInviteRedirect: React.FC = () => {
 // Feature pages - loaded on demand
 const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
 const ShopPage = lazy(() => import('./pages/ShopPage'));
-const SocialPage = lazy(() => import('./pages/SocialPage'));
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
 const TournamentsPage = lazy(() => import('./pages/TournamentsPage'));
-const SkillTracksPage = lazy(() => import('./pages/SkillTracksPage'));
 const DailyChallengePage = lazy(() => import('./pages/DailyChallengePage'));
-const ClassPage = lazy(() => import('./pages/ClassPage'));
-const JoinClassPage = lazy(() => import('./pages/JoinClassPage'));
 
 // Quiz and game pages
 const QuizTakingPage = lazy(() => import('./pages/QuizTakingPage'));
 const QuizResultsPage = lazy(() => import('./pages/QuizResultsPage'));
 const AsyncChallengePage = lazy(() => import('./pages/AsyncChallengePage'));
 const VsGamePage = lazy(() => import('./pages/VsGamePage'));
-const BadgeTreeDetailPage = lazy(() => import('./pages/BadgeTreeDetailPage'));
 const ClassroomPage = lazy(() => import('./pages/ClassroomPage'));
 
 import ScrollToTop from './components/ScrollToTop';
@@ -112,7 +106,6 @@ const App: React.FC = () => {
           <NotificationProvider>
             <SocketProvider>
               <DataProvider>
-                <ChatProvider>
                   <NavArrangementProvider>
                     <UserProfileModalProvider>
                       <SecretGameProvider>
@@ -151,14 +144,14 @@ const App: React.FC = () => {
                             } />
 
                             <Route path="/admin/json-studio" element={
-                              <StaffRoute>
+                              <AdminRoute>
                                 <AiJsonStudioPage />
-                              </StaffRoute>
+                              </AdminRoute>
                             } />
                             <Route path="/json-studio" element={
-                              <StaffRoute>
+                              <AdminRoute>
                                 <AiJsonStudioPage />
-                              </StaffRoute>
+                              </AdminRoute>
                             } />
 
                             {/* User Routes wrapped in MainLayout */}
@@ -166,17 +159,12 @@ const App: React.FC = () => {
                               {/* Public Browsing Routes */}
                               <Route path="/" element={<DashboardPage />} />
                               <Route path="/dashboard" element={<DashboardPage />} />
-                              <Route path="/teacher" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
                               <Route path="/quizzes" element={<DashboardPage />} />
                               <Route path="/leaderboard" element={<LeaderboardPage />} />
-                              <Route path="/tracks" element={<SkillTracksPage />} />
                               <Route path="/tournaments" element={<TournamentsPage />} />
                               <Route path="/t/:tournamentId" element={<TournamentInviteRedirect />} />
-                              <Route path="/badge-tree/:treeId" element={<BadgeTreeDetailPage />} />
                               <Route path="/live-arena" element={<ClassroomPage />} />
                               <Route path="/live-arena/room/:pin" element={<ClassroomPage />} />
-                              <Route path="/classroom" element={<ClassroomPage />} />
-                              <Route path="/classroom/room/:pin" element={<ClassroomPage />} />
                               <Route path="/profile/:userId" element={<ProfilePage />} />
 
                               {/* Protected Routes (require login) */}
@@ -185,13 +173,8 @@ const App: React.FC = () => {
                               <Route path="/results" element={<ProtectedRoute><QuizResultsPage /></ProtectedRoute>} />
                               <Route path="/game/vs" element={<ProtectedRoute><VsGamePage /></ProtectedRoute>} />
                               <Route path="/shop" element={<ProtectedRoute><ShopPage /></ProtectedRoute>} />
-                              <Route path="/social" element={<ProtectedRoute><SocialPage /></ProtectedRoute>} />
                               <Route path="/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
                               <Route path="/daily" element={<ProtectedRoute><DailyChallengePage /></ProtectedRoute>} />
-                              <Route path="/clans" element={<ProtectedRoute><ClassPage /></ProtectedRoute>} />
-                              <Route path="/classes" element={<ProtectedRoute><ClassPage /></ProtectedRoute>} />
-                              <Route path="/classes/join/:inviteCode" element={<ProtectedRoute><JoinClassPage /></ProtectedRoute>} />
-                              <Route path="/clans/join/:inviteCode" element={<ProtectedRoute><JoinClassPage /></ProtectedRoute>} />
 
                               {/* Custom 404 Not Found Route */}
                               <Route path="*" element={<NotFoundPage />} />
@@ -202,7 +185,6 @@ const App: React.FC = () => {
                       </SecretGameProvider>
                     </UserProfileModalProvider>
                   </NavArrangementProvider>
-                </ChatProvider>
               </DataProvider>
             </SocketProvider>
           </NotificationProvider>

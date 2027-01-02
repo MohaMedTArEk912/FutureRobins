@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import UserRoads from '../components/UserRoads';
-import TeacherDashboard from '../components/teacher/TeacherDashboard';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -58,18 +57,6 @@ const DashboardPage: React.FC = () => {
         }
         navigate('/profile');
     };
-
-    if (currentUser?.role === 'teacher' && location.pathname !== '/quizzes') {
-        return (
-            <TeacherDashboard
-                user={currentUser}
-                skillTracks={safeSkillTracks}
-                quizzes={safeQuizzes}
-                onLogout={logout}
-                onSelectQuiz={handleSelectQuiz}
-            />
-        );
-    }
 
     return (
         <>

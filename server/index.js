@@ -43,9 +43,6 @@ import shopRoutes from './routes/shop.js';
 import engagementRoutes from './routes/engagement.js';
 import analyticsRoutes from './routes/analytics.js';
 import badgeRoutes from './routes/badges.js';
-import badgeNodesRoutes from './routes/badgeNodes.js';
-import badgeTreesRoutes from './routes/badgeTrees.js';
-import classRoutes from './routes/classRoutes.js';
 import compilerRoutes from './routes/compiler.js';
 import aiRoutes from './routes/ai.js';
 import subjectRoutes from './routes/subjects.js';
@@ -54,7 +51,6 @@ import trackRequestRoutes from './routes/trackRequests.js';
 import notificationRoutes from './routes/notifications.js';
 import supportRoutes from './routes/support.js';
 import newsletterRoutes from './routes/newsletter.js';
-import presentationRoutes from './routes/presentations.js';
 import classroomRoutes from './routes/classroom.js';
 import { cleanupExpiredClassroomRooms } from './controllers/classroomController.js';
 import { verifyEmailService } from './services/emailService.js';
@@ -338,23 +334,18 @@ app.use('/api/attempts', attemptRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/challenges', challengeRoutes);
 app.use('/api/shop', shopRoutes);
-app.use('/api', engagementRoutes); // mounts /daily-challenge, /skill-tracks, /tournaments
+app.use('/api', engagementRoutes); // mounts /daily-challenge, /tournaments
 app.use('/api', analyticsRoutes); // mounts /analytics/summary, /data
-app.use('/api/clans', classRoutes);
-app.use('/api/classes', classRoutes);
 app.use('/api/compiler', compilerRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/subjects', subjectRoutes);
 app.use('/api/ai-studio', aiStudioRoutes);
 
 app.use('/api/badges', badgeRoutes);
-app.use('/api/badge-nodes', badgeNodesRoutes);
-app.use('/api/badge-trees', badgeTreesRoutes);
 app.use('/api/track-requests', trackRequestRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/newsletter', newsletterRoutes);
-app.use('/api/presentations', presentationRoutes);
 app.use('/api/classroom', classroomRoutes);
 
 
@@ -389,22 +380,19 @@ if (io) io.on('connection', (socket) => {
       }
     }
     socket.leave('role:admin');
-    socket.leave('role:teacher');
-    socket.leave('role:student');
+    socket.leave('role:user');
 
     socket.userId = userId; // Store userId on socket
     socket.join(userId);
 
     // Join verified role room so role-scoped notifications only reach matching active roles
-    let effectiveRole = hintRole === 'admin' ? 'admin' : hintRole === 'teacher' ? 'teacher' : 'student';
+    let effectiveRole = hintRole === 'admin' ? 'admin' : 'user';
     try {
       const dbUser = await User.findOne({ userId }).select('role isAdmin').lean();
       if (dbUser) {
         effectiveRole = (dbUser.role === 'admin' || dbUser.isAdmin === true)
           ? 'admin'
-          : dbUser.role === 'teacher'
-            ? 'teacher'
-            : 'student';
+          : 'user';
       }
     } catch {
       // Fall back to normalized hintRole if DB lookup is momentarily unavailable
@@ -449,18 +437,6 @@ if (io) io.on('connection', (socket) => {
       callback(statuses);
     } else {
       socket.emit('online_users_status', statuses);
-    }
-  });
-
-  // Direct messaging
-  socket.on('send_direct_message', (message) => {
-    if (!message || !message.receiverId) return;
-    
-    // Forward to receiver's room
-    io.to(message.receiverId).emit('new_direct_message', message);
-    
-    if (process.env.NODE_ENV !== 'production') {
-      console.log(`💬 DM from ${message.senderId} to ${message.receiverId}`);
     }
   });
 
@@ -753,192 +729,7 @@ if (io) io.on('connection', (socket) => {
       quizData: room ? room.quizData : null
     });
   });
-  
-  // ========== CLAN CHAT EVENTS ==========
-  socket.on('join_clan_chat', (clanId) => {
-    socket.join(`clan_${clanId}`);
-    if (process.env.NODE_ENV !== 'production') {
-      console.log(`💬 User ${socket.userId} joined clan chat: ${clanId}`);
-    }
-  });
 
-  socket.on('send_clan_message', async ({ clanId, senderId, senderName, senderAvatar, senderRole, content }) => {
-    if (!clanId || !senderId || !content?.trim()) return;
-    
-    try {
-      // Import Class model dynamically to avoid circular deps
-      const { Clan } = await import('./models/Class.js');
-      const { invalidateClanDetailCache } = await import('./controllers/classController.js');
-
-      let role = senderRole;
-      let avatar = senderAvatar;
-      const clan = await Clan.findOne({ clanId }).select('members leaderId').lean();
-      if (clan) {
-        const member = (clan.members || []).find(m => m.userId === senderId);
-        if (!role && member) {
-          role = member.role;
-        }
-        if (!avatar && member) {
-          avatar = member.avatar;
-        }
-      }
-
-      let senderBadge = null;
-      try {
-        const { User } = await import('./models/User.js');
-        const userDoc = await User.findOne({ userId: senderId }).select('equippedBadgeId badges').lean();
-        if (userDoc && userDoc.equippedBadgeId) {
-          const eqBadge = (userDoc.badges || []).find(b => b.id === userDoc.equippedBadgeId);
-          if (eqBadge) {
-            senderBadge = {
-              id: eqBadge.id,
-              name: eqBadge.name,
-              title: eqBadge.title || eqBadge.name,
-              icon: eqBadge.icon,
-              rarity: eqBadge.rarity || 'common'
-            };
-          }
-        }
-      } catch {
-        // Ignore lookup errors
-      }
-
-      const message = {
-        id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        senderId,
-        senderName: senderName || 'Clan Member',
-        senderAvatar: avatar || null,
-        senderRole: role || 'member',
-        senderBadge,
-        content: content.trim().substring(0, 500), // Enforce max length
-        createdAt: new Date()
-      };
-      
-      // Add message and keep only last 100
-      await Clan.updateOne(
-        { clanId },
-        {
-          $push: {
-            chatMessages: {
-              $each: [message],
-              $slice: -100 // Keep last 100 messages
-            }
-          }
-        }
-      );
-
-      // Invalidate cache for clan detail
-      invalidateClanDetailCache(clanId);
-
-      // Broadcast to all clan members
-      io.to(`clan_${clanId}`).emit('new_clan_message', message);
-
-      if (process.env.NODE_ENV !== 'production') {
-        console.log(`💬 Chat message in clan ${clanId} from ${senderName}`);
-      }
-    } catch (error) {
-      console.error('❌ Failed to save clan message:', error.message);
-      socket.emit('chat_error', { message: 'Failed to send message' });
-    }
-  });
-
-  socket.on('edit_clan_message', async ({ clanId, messageId, newContent, userId }) => {
-    if (!clanId || !messageId || !newContent?.trim() || !userId) return;
-
-    try {
-      const { Clan } = await import('./models/Class.js');
-      const { invalidateClanDetailCache } = await import('./controllers/classController.js');
-      const clan = await Clan.findOne({ clanId });
-      if (!clan) return socket.emit('chat_error', { message: 'Clan not found' });
-
-      const message = clan.chatMessages.find(m => m.id === messageId);
-      if (!message) return socket.emit('chat_error', { message: 'Message not found' });
-
-      // Sender can edit own, Leader & Elder can moderate
-      const member = clan.members?.find(m => m.userId === userId);
-      const isLeader = member?.role === 'leader' || clan.leaderId === userId;
-      const isElder = member?.role === 'elder';
-      const isSender = message.senderId === userId;
-
-      if (!isSender && !isLeader && !isElder) {
-        return socket.emit('chat_error', { message: 'Cannot edit this message' });
-      }
-
-      message.content = newContent.trim().substring(0, 500);
-      message.isEdited = true;
-      message.updatedAt = new Date();
-      await clan.save();
-
-      invalidateClanDetailCache(clanId);
-
-      io.to(`clan_${clanId}`).emit('clan_message_edited', { 
-        messageId, 
-        newContent: message.content,
-        isEdited: true,
-        updatedAt: message.updatedAt
-      });
-    } catch (error) {
-      console.error('❌ Failed to edit clan message:', error.message);
-      socket.emit('chat_error', { message: 'Failed to edit message' });
-    }
-  });
-
-  socket.on('delete_clan_message', async ({ clanId, messageId, userId }) => {
-    if (!clanId || !messageId || !userId) return;
-
-    try {
-      const { Clan } = await import('./models/Class.js');
-      const { invalidateClanDetailCache } = await import('./controllers/classController.js');
-      const clan = await Clan.findOne({ clanId });
-      if (!clan) return socket.emit('chat_error', { message: 'Clan not found' });
-
-      const message = clan.chatMessages.find(m => m.id === messageId);
-      if (!message) return socket.emit('chat_error', { message: 'Message not found' });
-
-      // Sender can delete own, Leader and Elder can delete (moderate)
-      const member = clan.members?.find(m => m.userId === userId);
-      const isLeader = member?.role === 'leader' || clan.leaderId === userId;
-      const isElder = member?.role === 'elder';
-      const isSender = message.senderId === userId;
-      
-      if (!isLeader && !isElder && !isSender) {
-        return socket.emit('chat_error', { message: 'Cannot delete this message' });
-      }
-
-      clan.chatMessages = clan.chatMessages.filter(m => m.id !== messageId);
-      await clan.save();
-
-      invalidateClanDetailCache(clanId);
-
-      io.to(`clan_${clanId}`).emit('clan_message_deleted', { messageId });
-    } catch (error) {
-      console.error('❌ Failed to delete clan message:', error.message);
-      socket.emit('chat_error', { message: 'Failed to delete message' });
-    }
-  });
-
-  socket.on('leave_clan_chat', (clanId) => {
-    socket.leave(`clan_${clanId}`);
-    if (process.env.NODE_ENV !== 'production') {
-      console.log(`💬 User ${socket.userId} left clan chat: ${clanId}`);
-    }
-  });
-
-  // ISSUE: WebSocket didn't emit update when member kicked
-  // FIX: Handle user_kicked_from_clan event from frontend
-  socket.on('user_kicked_from_clan', ({ targetUserId, clanId, clanName }) => {
-    if (targetUserId && clanId) {
-      // Notify the kicked user if they're online
-      io.to(targetUserId).emit('kicked_from_clan', {
-        clanId,
-        clanName,
-        message: `You were removed from clan ${clanName}`
-      });
-      if (process.env.NODE_ENV !== 'production') {
-        console.log(`🚪 User ${targetUserId} kicked from clan ${clanName}`);
-      }
-    }
-  });
   // ========== TOURNAMENT LIVE ROOM & REAL-TIME EVENTS ==========
   socket.on('join_tournament', ({ tournamentId, isAdmin, user }) => {
     if (!tournamentId) return;
@@ -960,7 +751,7 @@ if (io) io.on('connection', (socket) => {
     // Relay directly to admin live monitoring room
     io.to(`tournament_admin_${tournamentId}`).emit('tournament_live_update', {
       userId,
-      userName: userName || 'Student',
+      userName: userName || 'Player',
       userAvatar: userAvatar || '',
       currentQuestion: Number(currentQuestion) || 1,
       totalQuestions: Number(totalQuestions) || 10,
@@ -973,97 +764,6 @@ if (io) io.on('connection', (socket) => {
   });
   // ========== END TOURNAMENT ==========
 
-  // ========== LIVE PRESENTATION MODE EVENTS ==========
-  socket.on('join_presentation', ({ presentationId, clanId, role }) => {
-    if (!presentationId) return;
-    const room = clanId ? `pres_${clanId}_${presentationId}` : `pres_${presentationId}`;
-    socket.join(room);
-    if (role === 'teacher' && clanId) {
-      io.to(`clan_${clanId}`).emit('live_presentation_started', {
-        presentationId,
-        clanId
-      });
-    }
-  });
-
-  socket.on('leave_presentation', ({ presentationId, clanId, role }) => {
-    if (!presentationId) return;
-    const room = clanId ? `pres_${clanId}_${presentationId}` : `pres_${presentationId}`;
-    socket.leave(room);
-    if (role === 'teacher' && clanId) {
-      io.to(room).emit('live_presentation_ended', { presentationId, clanId });
-      io.to(`clan_${clanId}`).emit('live_presentation_ended', { presentationId, clanId });
-    }
-  });
-
-  socket.on('presentation_sync_slide', ({ presentationId, clanId, slideIndex, revealedCheckups }) => {
-    if (!presentationId) return;
-    const room = clanId ? `pres_${clanId}_${presentationId}` : `pres_${presentationId}`;
-    socket.to(room).emit('presentation_slide_synced', {
-      presentationId,
-      slideIndex: Number(slideIndex) || 0,
-      revealedCheckups: revealedCheckups || {}
-    });
-  });
-
-  socket.on('presentation_submit_checkup', ({ presentationId, clanId, slideId, userId, userName, optionIndex }) => {
-    if (!presentationId || !slideId || !userId) return;
-    const room = clanId ? `pres_${clanId}_${presentationId}` : `pres_${presentationId}`;
-    io.to(room).emit('presentation_checkup_response', {
-      slideId,
-      userId,
-      userName: userName || 'Student',
-      optionIndex: Number(optionIndex)
-    });
-  });
-
-  socket.on('presentation_reveal_checkup', ({ presentationId, clanId, slideId, revealed }) => {
-    if (!presentationId || !slideId) return;
-    const room = clanId ? `pres_${clanId}_${presentationId}` : `pres_${presentationId}`;
-    io.to(room).emit('presentation_checkup_revealed', {
-      slideId,
-      revealed: Boolean(revealed)
-    });
-  });
-
-  socket.on('presentation_draw_stroke', ({ presentationId, clanId, slideId, stroke }) => {
-    if (!presentationId || !stroke) return;
-    const room = clanId ? `pres_${clanId}_${presentationId}` : `pres_${presentationId}`;
-    socket.to(room).emit('presentation_stroke_added', { slideId, stroke });
-  });
-
-  socket.on('presentation_clear_board', ({ presentationId, clanId, slideId }) => {
-    if (!presentationId) return;
-    const room = clanId ? `pres_${clanId}_${presentationId}` : `pres_${presentationId}`;
-    socket.to(room).emit('presentation_board_cleared', { slideId });
-  });
-
-  socket.on('presentation_highlight_element', ({ presentationId, clanId, slideId, elementId }) => {
-    if (!presentationId) return;
-    const room = clanId ? `pres_${clanId}_${presentationId}` : `pres_${presentationId}`;
-    socket.to(room).emit('presentation_element_highlighted', { slideId, elementId });
-  });
-
-  socket.on('presentation_laser_move', ({ presentationId, clanId, x, y, active }) => {
-    if (!presentationId) return;
-    const room = clanId ? `pres_${clanId}_${presentationId}` : `pres_${presentationId}`;
-    socket.to(room).emit('presentation_laser_synced', { x, y, active: Boolean(active) });
-  });
-
-  socket.on('presentation_reaction', ({ presentationId, clanId, userId, userName, type }) => {
-    if (!presentationId || !userId) return;
-    const room = clanId ? `pres_${clanId}_${presentationId}` : `pres_${presentationId}`;
-    io.to(room).emit('presentation_reaction_received', {
-      userId,
-      userName: userName || 'Student',
-      type: type || 'got_it',
-      timestamp: Date.now()
-    });
-  });
-  // ========== END LIVE PRESENTATION MODE ==========
-
-  // ========== END CLAN CHAT ==========
-  
   socket.on('disconnect', (reason) => {
     if (process.env.NODE_ENV !== 'production') {
       console.log('❌ Client disconnected:', socket.id, 'Reason:', reason);

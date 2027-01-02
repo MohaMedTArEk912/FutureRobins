@@ -28,14 +28,6 @@ router.post('/compiler-questions/admin/bulk', verifyUser, verifyAdmin, engagemen
 router.put('/compiler-questions/admin/:id', verifyUser, verifyAdmin, engagementController.updateCompilerQuestion);
 router.delete('/compiler-questions/admin/:id', verifyUser, verifyAdmin, engagementController.deleteCompilerQuestion);
 
-// Skill Tracks
-router.get('/skill-tracks', engagementController.getSkillTracks); // GET /api/skill-tracks
-router.post('/skill-tracks/:trackId/complete', verifyUser, engagementController.completeSkillModule); // POST /api/skill-tracks/:trackId/complete
-router.post('/skill-tracks/:trackId/modules/:moduleId/submodules/complete', verifyUser, engagementController.completeSubModuleHandler); // POST - Complete a sub-module
-router.post('/skill-tracks', verifyUser, verifyAdmin, engagementController.createSkillTrack);
-router.put('/skill-tracks/:trackId', verifyUser, verifyAdmin, engagementController.updateSkillTrack);
-router.delete('/skill-tracks/:trackId', verifyUser, verifyAdmin, engagementController.deleteSkillTrack);
-
 // Tournaments
 router.get('/tournaments', extractOptionalUser, engagementController.getTournaments); // GET /api/tournaments
 router.get('/tournaments/history', extractOptionalUser, engagementController.getTournamentHistory); // GET /api/tournaments/history

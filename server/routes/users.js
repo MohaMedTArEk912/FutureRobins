@@ -15,8 +15,9 @@ router.get('/user/data', verifyUser, userController.getUserData);
 router.post('/users/arcade-xp', verifyUser, userController.claimArcadeXp);
 router.get('/users/search', verifyUser, userController.searchUsers);
 router.get('/users/:userId/public', extractOptionalUser, userController.getPublicUserProfile);
-router.post('/friends/request', verifyUser, userController.sendFriendRequest);
-router.post('/friends/respond', verifyUser, userController.respondToFriendRequest);
+
+// Admin Outreach (Email Reminders)
+router.post('/users/admin/send-reminder', verifyAdmin, userController.sendAdminReminder);
 
 // Roadmap Progress Management (Admin)
 router.get('/users/:userId/roadmap/:trackId/progress', verifyAdmin, userController.getUserRoadmapProgress);

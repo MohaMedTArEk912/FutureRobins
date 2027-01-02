@@ -10,7 +10,6 @@ import { DailyChallenge } from '../models/DailyChallenge.js';
 import { CompilerQuestion } from '../models/CompilerQuestion.js';
 import { CompilerSubmission } from '../models/CompilerSubmission.js';
 import { SkillTrackProgress } from '../models/SkillTrackProgress.js';
-import { checkAndUnlockBadges } from './badgeNodeController.js';
 import { createAndSendNotification } from './notificationController.js';
 import { sendTournamentInviteEmail } from '../services/emailService.js';
 import { evaluateAndAwardBadges } from '../services/badgeService.js';
@@ -567,12 +566,6 @@ export const submitCompilerAnswer = async (req, res) => {
       await user.save();
 
       // Check for badges
-      await checkAndUnlockBadges(userId, 'daily_challenge_completed', {
-        streak: newStreak,
-        score,
-        tier: resolvedTier,
-        allTiersCompleted
-      });
       await evaluateAndAwardBadges(userId).catch(() => { });
     }
 
@@ -1087,11 +1080,8 @@ export const completeSkillModule = async (req, res) => {
     // We can refetch user to get latest state for badge check if needed, 
     // or trust the service did its job.
 
-    // Check for badges (using existing logic)
-    const newBadges = await checkAndUnlockBadges(req.user.userId, 'module_completion', {
-      moduleId,
-      trackId
-    });
+    // Check for badges
+    const newBadges = await evaluateAndAwardBadges(req.user.userId).catch(() => []);
 
     res.json({
       message: 'Module completed',

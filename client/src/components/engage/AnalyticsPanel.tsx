@@ -21,12 +21,10 @@ import {
   Brain,
   XCircle,
   RefreshCw,
-  HelpCircle,
-  MessageCircle
+  HelpCircle
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
-import { useChat } from '../../context/ChatContext';
 import { BuddyAvatar } from '../buddy/BuddyAvatar';
 import { BoltSvg, FlameSvg, SparkleSvg, TargetSvg } from '../common/BrandIcons';
 
@@ -139,7 +137,6 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({ user }) => {
   const [remedialAnswers, setRemedialAnswers] = useState<Record<string, number>>({});
   const navigate = useNavigate();
   const { isBento } = useTheme();
-  const { openBuddyChat } = useChat();
 
   const runAiAnalysis = useCallback(async () => {
     try {
@@ -539,26 +536,6 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({ user }) => {
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                const weakList = displayedTopicsToStudy.slice(0, 3).map((t) => t.topic).join(', ');
-                openBuddyChat(
-                  weakList
-                    ? `Build me a focused study plan for my weak topics: ${weakList}. My current accuracy is ${avgScore}%.`
-                    : `Build me a study plan to level up from my current ${avgScore}% accuracy!`,
-                  { returnToLabel: 'Analytics' }
-                );
-              }}
-              className={`self-start shrink-0 px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 transition-all cursor-pointer ${
-                isBento
-                  ? 'bg-[#bef264] hover:bg-[#a3e635] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
-                  : 'bg-[#bef264] hover:bg-[#d2fa8a] text-[#0a0908]'
-              }`}
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>Build Study Plan with Buddy</span>
-            </button>
           </div>
         </div>
 
@@ -641,7 +618,7 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({ user }) => {
                         onClick={() =>
                           topic.recommendedQuizId
                             ? navigate(`/quiz/${topic.recommendedQuizId}`)
-                            : navigate('/tracks')
+                            : navigate('/')
                         }
                         className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
                           isBento
@@ -999,7 +976,7 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({ user }) => {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/social')}
+                onClick={() => navigate('/live-arena')}
                 className={`mt-4 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
                   isBento
                     ? 'bg-[#fdba74] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#a78bfa] hover:-translate-y-0.5 active:translate-y-0'
@@ -1007,7 +984,7 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({ user }) => {
                 }`}
               >
                 <Swords className="w-3.5 h-3.5" />
-                <span>Challenge Friends to 1v1 Duel</span>
+                <span>Compete in Live Arena</span>
               </button>
             </div>
           </div>

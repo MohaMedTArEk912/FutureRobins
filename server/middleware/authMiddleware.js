@@ -109,9 +109,9 @@ export const requireRole = (role) => {
   };
 };
 
-// Middleware to verify teacher (or admin) access
+// Middleware to verify admin access (legacy alias for instructor/admin view)
 export const isTeacherUser = (user) => {
-  return Boolean(user && (user.role === 'teacher' || user.role === 'admin' || user.isAdmin === true));
+  return Boolean(user && (user.role === 'admin' || user.isAdmin === true));
 };
 
 export const verifyTeacher = (req, res, next) => {
@@ -120,7 +120,7 @@ export const verifyTeacher = (req, res, next) => {
     return res.status(401).json({ message: 'Authentication required' });
   }
   if (!isTeacherUser(user)) {
-    return res.status(403).json({ message: 'Forbidden: Only teachers or admins can perform this action' });
+    return res.status(403).json({ message: 'Forbidden: Only admins can perform this action' });
   }
   next();
 };

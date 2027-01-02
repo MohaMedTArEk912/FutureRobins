@@ -33,8 +33,8 @@ export const AdminRoute: React.FC<{ children: ReactNode }> = ({ children }) => {
 };
 
 export const StaffRoute: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const { currentUser, isAdmin, isTeacher, isLoading } = useAuth();
+    const { currentUser, isAdmin, isLoading } = useAuth();
     if (isLoading) return <PageLoader />;
-    if (!currentUser || (!isAdmin && !isTeacher)) return <Navigate to="/" replace />;
+    if (!currentUser || !isAdmin) return <Navigate to="/" replace />;
     return <>{children}</>;
 };

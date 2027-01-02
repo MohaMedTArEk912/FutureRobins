@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
     Users,
     GraduationCap,
-    MonitorPlay,
     BookOpen,
     Trophy,
     Award,
@@ -48,8 +47,6 @@ import {
 
 // Import Admin Sub-Components
 import UserManagement from './admin/UserManagement.tsx';
-import ClassManagement from './admin/ClassManagement.tsx';
-import PresentationLibraryManager from './presentation/PresentationLibraryManager.tsx';
 import ReviewManagement from './admin/ReviewManagement.tsx';
 import DailyChallengeManagement from './admin/DailyChallengeManagement.tsx';
 import TournamentManagement from './admin/TournamentManagement.tsx';
@@ -62,12 +59,12 @@ import RoadManager from './admin/RoadManager';
 import QuizManager from '../pages/QuizManager';
 import AdminSettings from './AdminSettings.tsx';
 import TrackRequestManagement from './admin/TrackRequestManagement.tsx';
+import AdminOutreachView from './admin/AdminOutreachView.tsx';
 
 type AdminTab =
     | 'main'
     | 'users'
-    | 'classes'
-    | 'presentations'
+    | 'outreach'
     | 'quizzes'
     | 'road'
     | 'badges'
@@ -112,8 +109,7 @@ interface AdminDashboardProps {
 const ALLOWED_ADMIN_TABS: AdminTab[] = [
     'main',
     'users',
-    'classes',
-    'presentations',
+    'outreach',
     'quizzes',
     'road',
     'badges',
@@ -139,7 +135,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const { isBento, theme, openThemeModal } = useTheme();
     const { tx, isArabic } = useLanguage();
     const currentThemeLabel = theme === 'bento' ? 'Neo-Brutalist' : 'Noir Studio';
-    const { skillTracks, platformStats } = useData();
+    const { subjects, skillTracks, platformStats } = useData();
+    const safeSubjects = Array.isArray(subjects) ? subjects : [];
 
     const [isSettingsDropdownOpen, setIsSettingsDropdownOpen] = useState(false);
     const settingsDropdownRef = useRef<HTMLDivElement>(null);
@@ -311,8 +308,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
             title: 'Overview & Content',
             items: [
                 { id: 'users', label: 'Users', icon: Users },
-                { id: 'classes', label: 'Classes', icon: GraduationCap },
-                { id: 'presentations', label: 'Presentations', icon: MonitorPlay },
+                { id: 'outreach', label: 'Outreach & Reminders', icon: GraduationCap },
                 { id: 'quizzes', label: 'Quizzes', icon: BookOpen },
                 { id: 'road', label: 'Roads', icon: Route },
                 { id: 'badges', label: 'Badges', icon: Award }
@@ -360,8 +356,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const currentTabTitle = useMemo(() => {
         switch (selectedTab) {
             case 'users': return 'User Management';
-            case 'classes': return 'Class Management & Assignments';
-            case 'presentations': return 'Presentations & Sample JSON Hub';
+            case 'outreach': return 'Instructor Outreach & Email Reminders';
             case 'quizzes': return 'Quiz Manager';
             case 'live-proctoring': return 'Live Proctoring & Telemetry Monitor';
             case 'cohort-analytics': return 'Student Cohort & Tier Analytics';
@@ -673,31 +668,31 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 )
             },
             {
-                id: 'classes',
-                title: 'Classes & Teachers',
-                shortTitle: 'Classes',
-                category: 'Classroom Ops',
-                subtitle: 'Create cohorts, assign teachers and curriculum tracks, and manage enrolled student rosters.',
+                id: 'outreach',
+                title: 'Instructor Outreach & Reminders',
+                shortTitle: 'Outreach',
+                category: 'Player Engagement',
+                subtitle: 'Send quiz, daily challenge, and tournament email reminders to all players or specific tracks.',
                 icon: GraduationCap,
                 accent: 'lime',
                 defaultWeight: 'lg',
                 metrics: [
-                    { label: 'Teachers', value: stats.teacherCount },
-                    { label: 'Tracks', value: safeTracks.length }
+                    { label: 'Players', value: users.length },
+                    { label: 'Tracks', value: safeSubjects.length }
                 ],
                 inlineAction: {
-                    label: 'Manage Classes →'
+                    label: 'Send Reminders →'
                 },
                 renderPreview: ({ openCenterTab }) => (
                     <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
                         <div className="grid grid-cols-2 gap-2 flex-1 min-w-[min(100%,180px)]">
                             <div className={`p-3 rounded-xl ${previewBoxClass}`}>
-                                <div className="text-[10px] font-black uppercase opacity-70">Active Teachers</div>
-                                <div className="text-xl font-black mt-0.5">{stats.teacherCount}</div>
+                                <div className="text-[10px] font-black uppercase opacity-70">Total Players</div>
+                                <div className="text-xl font-black mt-0.5">{users.length}</div>
                             </div>
                             <div className={`p-3 rounded-xl ${previewBoxClass}`}>
-                                <div className="text-[10px] font-black uppercase opacity-70">Curriculum Tracks</div>
-                                <div className="text-xl font-black mt-0.5">{safeTracks.length}</div>
+                                <div className="text-[10px] font-black uppercase opacity-70">Active Tracks</div>
+                                <div className="text-xl font-black mt-0.5">{safeSubjects.length}</div>
                             </div>
                         </div>
                         <button
@@ -705,17 +700,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             onClick={openCenterTab}
                             className={`min-h-10 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider cursor-pointer ms-auto max-w-full ${previewPrimaryBtn}`}
                         >
-                            Create / Assign Classes ⤢
+                            Send Email Reminder ⤢
                         </button>
                     </div>
                 ),
                 renderWorkspace: () => (
-                    <ClassManagement
-                        users={users}
-                        currentUser={currentUser}
-                        onRefresh={handleRefresh}
-                        onNotification={handleNotification}
-                    />
+                    <AdminOutreachView subjects={safeSubjects.map((s) => ({ _id: s._id || '', title: s.title }))} />
                 )
             },
             {
@@ -908,52 +898,6 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 ),
                 renderWorkspace: () => (
                     <LiveProctoringManagement onNotification={handleNotification} />
-                )
-            },
-            {
-                id: 'presentations',
-                title: 'Presentations & Slides',
-                shortTitle: 'Slides',
-                category: 'Motion Decks',
-                subtitle: 'Upload interactive slide JSON decks, download templates, and link decks to sessions.',
-                icon: MonitorPlay,
-                accent: 'sky',
-                defaultWeight: 'sm',
-                inlineAction: {
-                    label: 'Slide JSON AI ↗',
-                    onClick: () => navigate('/admin/json-studio?type=presentation')
-                },
-                renderPreview: ({ openCenterTab }) => (
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className={`flex-1 min-w-[200px] p-3 rounded-xl text-xs font-semibold ${previewBoxClass}`}>
-                            Generate interactive Motion Slide JSON with AI or manage module-linked decks in the library.
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={() => navigate('/admin/json-studio?type=presentation')}
-                                className={`px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer ${previewSecondaryBtn}`}
-                            >
-                                <Sparkles className="w-3.5 h-3.5" />
-                                <span>Slide AI Studio</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={openCenterTab}
-                                className={`px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider cursor-pointer ${previewPrimaryBtn}`}
-                            >
-                                Open Library ⤢
-                            </button>
-                        </div>
-                    </div>
-                ),
-                renderWorkspace: () => (
-                    <PresentationLibraryManager
-                        currentUser={currentUser}
-                        skillTracks={skillTracks}
-                        isAdminView={true}
-                        onChanged={handleRefresh}
-                    />
                 )
             },
             {

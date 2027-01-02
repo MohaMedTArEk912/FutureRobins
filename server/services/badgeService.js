@@ -5,7 +5,6 @@ import { Attempt } from '../models/Attempt.js';
 import { Class as Clan } from '../models/Class.js';
 import { Challenge } from '../models/Challenge.js';
 import { syncClanXp } from '../utils/xpSync.js';
-import { clanCache } from '../controllers/classController.js';
 
 // ==========================================
 // 30 Comprehensive Built-in Default Badges
@@ -563,10 +562,6 @@ export const evaluateAndAwardBadges = async (userId, context = {}) => {
         });
       }
 
-      // Invalidate clan cache so member roster shows fresh badge
-      if (user.clanId) {
-        clanCache.invalidateClan(user.clanId);
-      }
     }
 
     return { newlyUnlocked, user };
@@ -592,7 +587,6 @@ export const equipUserBadge = async (userId, badgeId) => {
   if (!badgeId || badgeId === '' || badgeId === 'none') {
     user.equippedBadgeId = null;
     await user.save();
-    if (user.clanId) clanCache.invalidateClan(user.clanId);
     return { success: true, equippedBadgeId: null };
   }
 
@@ -604,10 +598,6 @@ export const equipUserBadge = async (userId, badgeId) => {
 
   user.equippedBadgeId = badgeId;
   await user.save();
-
-  if (user.clanId) {
-    clanCache.invalidateClan(user.clanId);
-  }
 
   return { success: true, equippedBadgeId: badgeId };
 };

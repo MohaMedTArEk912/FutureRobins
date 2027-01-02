@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useSocket } from '../context/SocketContext';
 import { isRealtimeEnabled, subscribeBroadcast } from '../lib/realtime';
@@ -8,10 +8,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useSecretGame } from '../context/SecretGameContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useNavArrangement } from '../context/NavArrangementContext';
-import { TeacherWorkspaceProvider, useTeacherWorkspace } from '../context/TeacherWorkspaceContext';
 import { PersistentShellProvider } from '../context/PersistentShellContext';
-import { getTeacherThemeStyles } from '../components/teacher/teacherTheme';
-import TeacherSidebar from '../components/teacher/TeacherSidebar';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import BottomNav from '../components/BottomNav';
@@ -21,8 +18,6 @@ import InstallPWA from '../components/InstallPWA';
 import PwaUpdatePrompt from '../components/PwaUpdatePrompt';
 import PwaOfflineBanner from '../components/PwaOfflineBanner';
 import { usePwaStandalone } from '../hooks/usePwaStandalone';
-import { GlobalChatDrawer } from '../components/chat/GlobalChatDrawer';
-import { RoamingStudyBuddy } from '../components/buddy/RoamingStudyBuddy';
 import { NavbarCustomizerModal } from '../components/nav/NavbarCustomizerModal';
 import { SwordsSvg } from '../components/common/BrandIcons';
 import { prefetchPrimaryRoutes } from '../lib/routePrefetch';
@@ -38,7 +33,7 @@ const AppShellFrame: React.FC<{
     const auth = useOptionalAuth();
     const currentUser = auth?.currentUser ?? null;
     const logout = auth?.logout;
-    const { theme, isBento } = useTheme();
+    const { isBento } = useTheme();
     const { phase, isChromeHidden } = useSecretGame();
     const { isPwaStandalone } = usePwaStandalone();
     const isSecretTransitioning = phase !== 'idle';
@@ -50,65 +45,9 @@ const AppShellFrame: React.FC<{
         : isSecretTransitioning
             ? 'transition-[opacity,transform] duration-[720ms] ease-[cubic-bezier(0.22,0.86,0.24,1)] will-change-[opacity,transform] origin-top opacity-100 scale-100 translate-y-0'
             : '';
-    const location = useLocation();
     const navigate = useNavigate();
-    const contentScrollRef = useRef<HTMLDivElement | null>(null);
-    const teacherStyles = useMemo(() => getTeacherThemeStyles(theme), [theme]);
-    const {
-        activeSection,
-        navigateToSection,
-        myClasses,
-        selectedClassId,
-        setSelectedClassId,
-        activeClan,
-        sidebarCollapsed,
-        setSidebarCollapsed,
-        mobileDrawerOpen,
-        setMobileDrawerOpen
-    } = useTeacherWorkspace();
 
-    useEffect(() => {
-        contentScrollRef.current?.scrollTo({ top: 0 });
-    }, [location.pathname, activeSection]);
-
-    if (currentUser?.role === 'teacher' && !isQuizOrGame) {
-        return (
-            <PersistentShellProvider inPersistentShell={false}>
-                <div className={`min-h-dvh lg:h-dvh lg:overflow-hidden flex flex-col transition-colors relative pt-safe pb-safe ${teacherStyles.pageShell}`}>
-                    <AmbientBackground />
-                    <div
-                        aria-hidden={isChromeHidden || undefined}
-                        className={`flex-1 min-h-0 relative z-10 w-full max-w-[1600px] mx-auto px-3 sm:px-5 pt-3 pb-24 lg:py-0 flex flex-col lg:flex-row gap-4 ${chromeTransitionClass}`}
-                    >
-                        <div className="lg:py-3 lg:h-full shrink-0">
-                            <TeacherSidebar
-                                user={currentUser}
-                                styles={teacherStyles}
-                                activeSection={activeSection}
-                                onSelectSection={(section) => navigateToSection(section)}
-                                myClasses={myClasses}
-                                selectedClassId={selectedClassId}
-                                activeClan={activeClan}
-                                onSelectClass={(id) => setSelectedClassId(id)}
-                                collapsed={sidebarCollapsed}
-                                onToggleCollapse={() => setSidebarCollapsed(prev => !prev)}
-                                mobileOpen={mobileDrawerOpen}
-                                onSetMobileOpen={setMobileDrawerOpen}
-                            />
-                        </div>
-                        <div
-                            ref={contentScrollRef}
-                            className="flex-1 min-w-0 min-h-0 w-full flex flex-col lg:h-full lg:overflow-y-auto lg:overflow-x-hidden lg:py-3 lg:pe-2"
-                        >
-                            <SpatialRouteStage axis="y" />
-                        </div>
-                    </div>
-                </div>
-            </PersistentShellProvider>
-        );
-    }
-
-    // Standard Student / Guest / Admin Browsing Shell:
+    // Standard User / Guest / Admin Browsing Shell:
     // Keeps AmbientBackground (live snake), Navbar (gliding pill), Footer (web only), and BottomNav mounted
     // while SpatialRouteStage grabs & swaps pages cleanly in navbar link order.
     if (!isQuizOrGame && !isStandaloneViewport) {
@@ -244,29 +183,14 @@ const MainLayout: React.FC = () => {
             });
         };
 
-        const handleClassInvite = (invite: { clanName?: string; inviterName?: string }) => {
-            showNotification('info', tx(
-                `${invite.inviterName || 'A teacher'} invited you to join "${invite.clanName || 'Class'}"`,
-                `${invite.inviterName || 'مدرس'} بعتلك دعوة تنضم لكلاس "${invite.clanName || 'الكلاس'}"`
-            ), {
-                title: tx('🎓 Class Invitation', '🎓 دعوة كلاس'),
-                duration: 7000,
-                action: {
-                    label: tx('View Invite', 'شوف الدعوة'),
-                    onClick: () => navigate('/classes')
-                }
-            });
-        };
-
         const handleRoleUpdated = (payload: { userId?: string; role?: 'user' | 'student' | 'teacher' | 'admin' }) => {
             if (payload?.role) {
-                updateUser?.({ role: payload.role });
+                const normalizedRole = payload.role === 'admin' ? 'admin' : 'user';
+                updateUser?.({ role: normalizedRole });
                 refreshUser?.();
-                const label = payload.role === 'teacher'
-                    ? tx('Teacher Mode', 'وضع المدرس')
-                    : payload.role === 'admin'
-                        ? tx('Admin Mode', 'وضع الإدارة')
-                        : tx('Student Mode', 'وضع الطالب');
+                const label = normalizedRole === 'admin'
+                    ? tx('Admin Mode', 'وضع الإدارة')
+                    : tx('Player Mode', 'وضع اللاعب');
                 showNotification('info', tx(`Your account role was updated to ${label}.`, `تم تحديث صلاحية حسابك إلى ${label}.`), {
                     title: tx('🔄 Role Updated', '🔄 تحديث الصلاحية'),
                     duration: 7000
@@ -319,17 +243,12 @@ const MainLayout: React.FC = () => {
 
         if (isRealtimeEnabled()) {
             if (!currentUser?.userId) return;
-            const roleTopic = currentUser.role === 'admin'
-                ? 'role:admin'
-                : currentUser.role === 'teacher'
-                    ? 'role:teacher'
-                    : 'role:student';
+            const roleTopic = currentUser.role === 'admin' ? 'role:admin' : 'role:user';
             const unsubs = [
                 subscribeBroadcast(`user:${currentUser.userId}`, {
                     game_invite: handleInvite,
                     classroom_invite_received: handleClassroomInvite,
                     homework_alert: handleHomeworkAlert,
-                    class_invite_received: handleClassInvite,
                     user_role_updated: handleRoleUpdated,
                     new_notification: handleNewNotification,
                     tournament_request_status: handleTournamentRequestStatus
@@ -351,7 +270,6 @@ const MainLayout: React.FC = () => {
         socket.on('game_invite', handleInvite);
         socket.on('classroom_invite_received', handleClassroomInvite);
         socket.on('homework_alert', handleHomeworkAlert);
-        socket.on('class_invite_received', handleClassInvite);
         socket.on('user_role_updated', handleRoleUpdated);
         socket.on('new_notification', handleNewNotification);
         socket.on('tournament_request_status', handleTournamentRequestStatus);
@@ -360,7 +278,6 @@ const MainLayout: React.FC = () => {
             socket.off('game_invite', handleInvite);
             socket.off('classroom_invite_received', handleClassroomInvite);
             socket.off('homework_alert', handleHomeworkAlert);
-            socket.off('class_invite_received', handleClassInvite);
             socket.off('user_role_updated', handleRoleUpdated);
             socket.off('new_notification', handleNewNotification);
             socket.off('tournament_request_status', handleTournamentRequestStatus);
@@ -380,7 +297,7 @@ const MainLayout: React.FC = () => {
     };
 
     return (
-        <TeacherWorkspaceProvider>
+        <>
             <AppShellFrame
                 isQuizOrGame={isQuizOrGame}
                 isStandaloneViewport={isStandaloneViewport}
@@ -392,12 +309,6 @@ const MainLayout: React.FC = () => {
                 <InstallPWA inline />
             </div>
             <NavbarCustomizerModal /> {/* Global Nav Customizer */}
-            {currentUser && currentUser.role !== 'teacher' && !isQuizOrGame && !isStandaloneViewport && !isChromeHidden && (
-                <RoamingStudyBuddy />
-            )}
-            {!isQuizOrGame && !isChromeHidden && (
-                <GlobalChatDrawer />
-            )}
             {activeGame === 'noir-snake' && (
                 <Suspense fallback={null}>
                     <NoirSnakeGameOverlay />
@@ -441,7 +352,7 @@ const MainLayout: React.FC = () => {
                     </div>
                 </div>
             )}
-        </TeacherWorkspaceProvider>
+        </>
     );
 };
 

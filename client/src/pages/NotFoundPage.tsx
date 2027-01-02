@@ -94,7 +94,7 @@ const NotFoundPage: React.FC = () => {
 
                         <button
                             type="button"
-                            onClick={() => navigate('/tracks')}
+                            onClick={() => navigate('/tournaments')}
                             className={`w-full h-12 px-4 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 whitespace-nowrap transition-all cursor-pointer active:scale-95 ${
                                 isBento
                                     ? 'bg-white text-black border-2 border-black shadow-[3px_3px_0px_#000] hover:bg-[#fef9c3] hover:shadow-[4px_4px_0px_#000] font-black uppercase tracking-wider'
@@ -102,7 +102,7 @@ const NotFoundPage: React.FC = () => {
                             }`}
                         >
                             <Compass className="w-4 h-4 text-indigo-500 shrink-0" />
-                            <span>{tx('Explore Tracks', 'استكشف المسارات')}</span>
+                            <span>{tx('Tournaments', 'البطولات')}</span>
                         </button>
 
                         <button

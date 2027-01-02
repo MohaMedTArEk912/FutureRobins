@@ -2,15 +2,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode } from 'react';
 import {
     Home,
-    Compass,
-    BookOpen,
     Trophy,
     Award,
     Gamepad2,
     Calendar,
-    GraduationCap,
     ShoppingBag,
-    Users,
     Settings,
     BarChart3
 } from 'lucide-react';
@@ -127,16 +123,8 @@ export const ALL_NAV_REGISTRY: Record<string, NavItemDef> = {
         label: 'Home',
         shortLabel: 'Home',
         icon: Home,
-        description: 'Dashboard, daily overview & quick start',
+        description: 'Active track quizzes, daily overview & quick start',
         category: 'core'
-    },
-    '/tracks': {
-        path: '/tracks',
-        label: 'Skill Tracks',
-        shortLabel: 'Tracks',
-        icon: Compass,
-        description: 'Guided curriculum trees & learning roads',
-        category: 'learning'
     },
     '/tournaments': {
         path: '/tournaments',
@@ -154,7 +142,7 @@ export const ALL_NAV_REGISTRY: Record<string, NavItemDef> = {
         description: 'Global leaderboard & division standings',
         category: 'core'
     },
-    '/classroom': {
+    '/live-arena': {
         path: '/live-arena',
         label: 'Live Arena',
         shortLabel: 'Live Arena',
@@ -167,32 +155,8 @@ export const ALL_NAV_REGISTRY: Record<string, NavItemDef> = {
         label: 'Daily Challenge',
         shortLabel: 'Daily',
         icon: Calendar,
-        description: 'Daily quests, word puzzles & streak bonuses',
+        description: 'Daily coding quests & streak bonuses',
         category: 'core'
-    },
-    '/clans': {
-        path: '/clans',
-        label: 'Classes',
-        shortLabel: 'Classes',
-        icon: GraduationCap,
-        description: 'Teacher classes, sessions, motion slides & homework',
-        category: 'social'
-    },
-    '/classes': {
-        path: '/classes',
-        label: 'Classes',
-        shortLabel: 'Classes',
-        icon: GraduationCap,
-        description: 'Assigned classes, sessions & interactive boards',
-        category: 'social'
-    },
-    '/quizzes': {
-        path: '/quizzes',
-        label: 'Quiz Bank',
-        shortLabel: 'Quizzes',
-        icon: BookOpen,
-        description: 'Browse & test quizzes before assigning to classes',
-        category: 'learning'
     },
     '/shop': {
         path: '/shop',
@@ -201,14 +165,6 @@ export const ALL_NAV_REGISTRY: Record<string, NavItemDef> = {
         icon: ShoppingBag,
         description: 'Avatars, titles, badges & power-ups',
         category: 'core'
-    },
-    '/social': {
-        path: '/social',
-        label: 'Social Hub',
-        shortLabel: 'Social',
-        icon: Users,
-        description: 'Friends directory & direct 1v1 challenge duel',
-        category: 'social'
     },
     '/analytics': {
         path: '/analytics',
@@ -223,18 +179,18 @@ export const ALL_NAV_REGISTRY: Record<string, NavItemDef> = {
         label: 'Admin Console',
         shortLabel: 'Admin',
         icon: Settings,
-        description: 'System management, questions & users',
+        description: 'System management, outreach reminders, quizzes & users',
         category: 'system'
     }
 };
 
-export const DEFAULT_PRIMARY_PATHS = ['/', '/tracks', '/tournaments', '/leaderboard', '/daily'];
-export const DEFAULT_SECONDARY_PATHS = ['/classroom', '/clans', '/shop', '/social', '/analytics'];
+export const DEFAULT_PRIMARY_PATHS = ['/', '/tournaments', '/leaderboard', '/daily', '/live-arena'];
+export const DEFAULT_SECONDARY_PATHS = ['/shop', '/analytics'];
 
-export const TEACHER_PRIMARY_PATHS = ['/', '/classes', '/tracks', '/classroom', '/analytics'];
-export const TEACHER_SECONDARY_PATHS = ['/quizzes', '/leaderboard', '/social'];
+export const TEACHER_PRIMARY_PATHS = ['/', '/tournaments', '/leaderboard', '/live-arena', '/analytics'];
+export const TEACHER_SECONDARY_PATHS = ['/shop', '/daily'];
 
-const TEACHER_HIDDEN_PATHS = new Set(['/shop', '/daily', '/tournaments', '/clans']);
+const TEACHER_HIDDEN_PATHS = new Set<string>();
 
 export interface NavArrangementConfig {
     primaryPaths: string[];
@@ -248,27 +204,27 @@ export type PresetKey = 'default' | 'competitor' | 'scholar' | 'completionist';
 export const NAV_PRESETS: Record<PresetKey, { title: string; description: string; primary: string[]; secondary: string[] }> = {
     default: {
         title: 'Platform Balanced (Default)',
-        description: 'Standard balance between curriculum, arenas, leaderboards, and daily challenges',
-        primary: ['/', '/tracks', '/tournaments', '/leaderboard', '/daily'],
-        secondary: ['/classroom', '/clans', '/shop', '/social', '/analytics']
+        description: 'Standard balance between active track quizzes, arenas, leaderboards, and daily challenges',
+        primary: ['/', '/tournaments', '/leaderboard', '/daily', '/live-arena'],
+        secondary: ['/shop', '/analytics']
     },
     competitor: {
-        title: '⚔️ Arenas & Classes',
-        description: 'Optimized for players focused on duels, class competitions, and leaderboard climbing',
-        primary: ['/', '/tournaments', '/clans', '/social', '/leaderboard'],
-        secondary: ['/daily', '/tracks', '/classroom', '/shop', '/analytics']
+        title: '⚔️ Competitive Arena',
+        description: 'Optimized for players focused on tournaments, live duels, and leaderboard climbing',
+        primary: ['/', '/tournaments', '/live-arena', '/leaderboard', '/daily'],
+        secondary: ['/shop', '/analytics']
     },
     scholar: {
-        title: '📚 Academic & Study',
-        description: 'Focused on skill tracks, live arena, analytics, and leaderboards',
-        primary: ['/', '/tracks', '/classroom', '/analytics', '/leaderboard'],
-        secondary: ['/daily', '/tournaments', '/clans', '/shop', '/social']
+        title: '📚 Focused Study',
+        description: 'Focused on your active track quizzes, performance analytics, daily practice, and rankings',
+        primary: ['/', '/analytics', '/daily', '/leaderboard', '/tournaments'],
+        secondary: ['/live-arena', '/shop']
     },
     completionist: {
         title: '⭐ Daily & Rewards',
         description: 'Tailored for streak hunters, shop collectors, and daily quest grinders',
-        primary: ['/', '/daily', '/shop', '/tracks', '/leaderboard'],
-        secondary: ['/tournaments', '/clans', '/social', '/classroom', '/analytics']
+        primary: ['/', '/daily', '/shop', '/leaderboard', '/tournaments'],
+        secondary: ['/live-arena', '/analytics']
     }
 };
 
@@ -306,9 +262,9 @@ export const NavArrangementProvider: React.FC<{ children: ReactNode }> = ({ chil
     const { currentUser } = useAuth();
     const { isArabic } = useLanguage();
     const isAdmin = currentUser?.role === 'admin';
-    const isTeacher = currentUser?.role === 'teacher';
-    const roleSuffix = isTeacher ? 'teacher' : isAdmin ? 'admin' : 'student';
-    const storageKey = currentUser?.userId ? `quiz_nav_config_${currentUser.userId}_${roleSuffix}` : 'quiz_nav_config_guest';
+    const isTeacher = false;
+    const roleSuffix = isAdmin ? 'admin' : 'user';
+    const storageKey = currentUser?.userId ? `quiz_nav_config_v2_${currentUser.userId}_${roleSuffix}` : 'quiz_nav_config_v2_guest';
 
     const getDefaultConfig = useCallback((): NavArrangementConfig => ({
         primaryPaths: isTeacher ? [...TEACHER_PRIMARY_PATHS] : [...DEFAULT_PRIMARY_PATHS],
@@ -359,17 +315,6 @@ export const NavArrangementProvider: React.FC<{ children: ReactNode }> = ({ chil
     const resolveNavItem = useCallback((path: string): NavItemDef | undefined => {
         const base = ALL_NAV_REGISTRY[path];
         if (!base) return undefined;
-        if (isTeacher && path === '/') {
-            return {
-                ...base,
-                label: isArabic ? 'استوديو المدرس' : 'Teacher Studio',
-                shortLabel: isArabic ? 'الاستوديو' : 'Studio',
-                icon: GraduationCap,
-                description: isArabic
-                    ? 'لوحة تحكم المدرس والكلاسات وأدوات الذكاء الاصطناعي'
-                    : 'Teacher command center, assigned classes & AI studio'
-            };
-        }
         if (isArabic) {
             const ar = NAV_AR_TRANSLATIONS[path];
             if (ar) {

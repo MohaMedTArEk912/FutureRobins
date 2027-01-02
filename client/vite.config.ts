@@ -23,7 +23,7 @@ export default defineConfig(({ command, mode }) => ({
         id: '/',
         name: 'Quiz Platform',
         short_name: 'Quiz Platform',
-        description: 'Practice programming with quizzes, follow skill tracks, solve daily coding challenges, and play live with friends.',
+        description: 'Competitive programming quiz platform with focused track quizzes, daily coding challenges, tournaments, live arena battles, and global leaderboards.',
         theme_color: '#f5f3ec',
         background_color: '#f5f3ec',
         display: 'standalone',
@@ -60,30 +60,37 @@ export default defineConfig(({ command, mode }) => ({
         ],
         shortcuts: [
           {
-            name: 'Quizzes & Dashboard',
+            name: 'My Track & Quizzes',
             short_name: 'Quizzes',
-            description: 'Explore available computer science quizzes',
+            description: 'Jump straight into your active track quizzes',
             url: '/',
             icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
           },
           {
             name: 'Daily Challenge',
             short_name: 'Daily',
-            description: 'Solve today’s daily challenge',
+            description: 'Solve today’s daily coding challenge',
             url: '/daily',
             icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
           },
           {
-            name: 'Skill Tracks',
-            short_name: 'Tracks',
-            description: 'Follow guided learning roadmaps',
-            url: '/tracks',
+            name: 'Tournaments',
+            short_name: 'Tournaments',
+            description: 'Join competitive quiz tournaments',
+            url: '/tournaments',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
+          },
+          {
+            name: 'Live Arena',
+            short_name: 'Live Arena',
+            description: 'Compete in real-time multiplayer quiz rooms',
+            url: '/live-arena',
             icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
           },
           {
             name: 'Leaderboard',
             short_name: 'Leaderboard',
-            description: 'Check your rank on the leaderboard',
+            description: 'Check your rank on the global leaderboard',
             url: '/leaderboard',
             icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }]
           }
@@ -108,7 +115,7 @@ export default defineConfig(({ command, mode }) => ({
               !url.pathname.startsWith('/t/'),
             handler: 'NetworkFirst',
             options: {
-              cacheName: 'html-navigation-cache',
+              cacheName: 'html-navigation-cache-v2',
               networkTimeoutSeconds: 4,
               expiration: {
                 maxEntries: 20,
@@ -162,7 +169,7 @@ export default defineConfig(({ command, mode }) => ({
             urlPattern: /\/api\/.*/i,
             handler: 'NetworkFirst',
             options: {
-              cacheName: 'api-cache',
+              cacheName: 'api-cache-v2',
               networkTimeoutSeconds: 8,
               expiration: {
                 maxEntries: 60,

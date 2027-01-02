@@ -18,7 +18,8 @@ type UpdateListener = (state: PwaUpdateState) => void;
 
 export function isPwaSessionRoute(path: string): boolean {
     return /^\/(?:login|register|verify-email|forgot-password)\/?$/i.test(path) ||
-        path.startsWith('/quiz/') || path.startsWith('/game/vs') || path.startsWith('/challenge/');
+        path.startsWith('/quiz/') || path.startsWith('/game/vs') || path.startsWith('/challenge/') ||
+        path.startsWith('/live-arena/room/');
 }
 
 class PwaUpdater {

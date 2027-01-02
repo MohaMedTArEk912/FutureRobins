@@ -121,7 +121,7 @@
       }
     },
     {
-      "src": "/(tracks|leaderboard|tournaments|live-arena|dashboard|quizzes|classroom)/?$",
+      "src": "/(leaderboard|tournaments|live-arena|dashboard|quizzes)/?$",
       "dest": "/pages/$1.html",
       "headers": {
         "X-Content-Type-Options": "nosniff",

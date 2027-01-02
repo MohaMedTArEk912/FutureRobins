@@ -7,7 +7,6 @@ import {
     X,
     ChevronDown,
     Sparkles,
-    MessageSquare,
     Gamepad2,
     GraduationCap,
     Check
@@ -19,7 +18,6 @@ import Avatar from './Avatar';
 import BuddyAvatarBadge from './buddy/BuddyAvatarBadge';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
-import { useChat } from '../context/ChatContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useNavArrangement } from '../context/NavArrangementContext';
 import { useSecretGame } from '../context/SecretGameContext';
@@ -51,7 +49,6 @@ const Navbar: React.FC<NavbarProps> = ({
     const { isBento } = useTheme();
     const { isArabic, tx } = useLanguage();
     const { logout: authLogout } = useAuth();
-    const { isOpen: isChatOpen, openChat, closeChat, unreadCount: chatUnreadCount } = useChat();
     const { primaryItems, secondaryItems } = useNavArrangement();
     const { launchNoirSnake, launchBentoArcade } = useSecretGame();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -618,28 +615,6 @@ const Navbar: React.FC<NavbarProps> = ({
                                 )}
                             </>
                         )}
-                        {!isGuest && (
-                            <button
-                                type="button"
-                                onClick={() => (isChatOpen ? closeChat() : openChat())}
-                                className={`relative h-9 w-9 flex items-center justify-center rounded-xl transition-all cursor-pointer active:scale-95 shrink-0 ${
-                                    isBento
-                                        ? 'bg-[#fde047] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000]'
-                                        : 'text-slate-700 dark:text-[#fde047] hover:text-indigo-600 dark:hover:text-[#fef08a] bg-slate-100/80 dark:bg-[#1c1917] border border-slate-200/80 dark:border-[#f5f3ec]/12 hover:border-indigo-500/40 dark:hover:border-[#fde047]/40'
-                                }`}
-                                title={tx('Chat Hub (Classes & Friends)', 'مركز الشات (الكلاسات والأصدقاء)')}
-                                aria-label={tx('Open Chat Hub', 'فتح الشات')}
-                            >
-                                <MessageSquare className={`w-4 h-4 ${isBento ? 'stroke-[2.5]' : ''}`} />
-                                {chatUnreadCount > 0 && (
-                                    <span className={`absolute -top-1.5 -end-1.5 min-w-[18px] h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-black animate-bounce shadow-sm ${
-                                        isBento ? 'bg-[#ef4444] text-white border border-black' : 'bg-rose-500 dark:bg-[#fb7185] text-white dark:text-[#0a0908] ring-2 ring-white dark:ring-[#0a0908]'
-                                    }`}>
-                                        {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
-                                    </span>
-                                )}
-                            </button>
-                        )}
                         <NotificationCenter currentUser={user} />
                     </div>
                 </div>
@@ -670,26 +645,6 @@ const Navbar: React.FC<NavbarProps> = ({
 
                     {/* Mobile & Tablet Right Controls */}
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        {!isGuest && (
-                            <button
-                                type="button"
-                                onClick={() => (isChatOpen ? closeChat() : openChat())}
-                                className={`relative h-9 w-9 flex items-center justify-center rounded-xl transition-all cursor-pointer active:scale-95 ${
-                                    isBento
-                                        ? 'bg-[#fde047] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
-                                        : 'text-slate-700 dark:text-[#fde047] bg-slate-100 dark:bg-[#1c1917] border border-slate-200/80 dark:border-[#f5f3ec]/12'
-                                }`}
-                                title={tx('Chat Hub', 'الشات')}
-                                aria-label={tx('Open Chat Hub', 'فتح الشات')}
-                            >
-                                <MessageSquare className={`w-4 h-4 ${isBento ? 'stroke-[2.5]' : ''}`} />
-                                {chatUnreadCount > 0 && (
-                                    <span className="absolute -top-1 -end-1 min-w-[15px] h-3.5 px-0.5 rounded-full flex items-center justify-center text-[8px] font-black bg-rose-500 dark:bg-[#fb7185] text-white dark:text-[#0a0908]">
-                                        {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
-                                    </span>
-                                )}
-                            </button>
-                        )}
                         <NotificationCenter currentUser={user} />
                         <button
                             type="button"
@@ -799,28 +754,7 @@ const Navbar: React.FC<NavbarProps> = ({
                                         onAfterSwitch={() => setIsMenuOpen(false)}
                                     />
 
-                                    <div className="grid grid-cols-3 gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                openChat();
-                                                setIsMenuOpen(false);
-                                            }}
-                                            className={`flex items-center justify-center gap-1.5 p-2.5 rounded-xl font-semibold text-xs transition-all cursor-pointer active:scale-95 ${
-                                                isBento
-                                                    ? 'bg-[#fde047] text-black border-2 border-black shadow-[2px_2px_0px_#000] font-black'
-                                                    : 'bg-indigo-600/10 dark:bg-[#fde047]/12 border border-indigo-500/20 dark:border-[#fde047]/30 text-indigo-600 dark:text-[#fde047]'
-                                            }`}
-                                        >
-                                            <MessageSquare className={`w-4 h-4 ${isBento ? 'stroke-[2.5]' : ''}`} />
-                                            <span>{tx('Chat', 'الشات')}</span>
-                                            {chatUnreadCount > 0 && (
-                                                <span className="px-1.5 py-0.2 bg-rose-500 text-white rounded-full text-[9px] font-black">
-                                                    {chatUnreadCount}
-                                                </span>
-                                            )}
-                                        </button>
-
+                                    <div className="grid grid-cols-2 gap-2">
                                         <button
                                             type="button"
                                             onClick={() => {

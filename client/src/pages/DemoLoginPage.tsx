@@ -5,7 +5,6 @@ import {
     RefreshCw,
     AlertCircle,
     ArrowLeft,
-    GraduationCap,
     Sparkles,
     User,
     ArrowRight
@@ -24,8 +23,6 @@ const DemoLoginPage: React.FC = () => {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
 
-    const initialRole: 'student' | 'teacher' =
-        searchParams.get('role') === 'teacher' ? 'teacher' : 'student';
     const rawTo = searchParams.get('to') || '/';
     const safeDestination = rawTo.startsWith('/') && !rawTo.startsWith('//') ? rawTo : '/';
     const langParam = searchParams.get('lang');
@@ -33,7 +30,7 @@ const DemoLoginPage: React.FC = () => {
         langParam === 'ar-EG' || langParam === 'en' ? langParam : language;
     const urlNameParam = (searchParams.get('name') || '').trim().slice(0, 40);
 
-    const [selectedRole, setSelectedRole] = useState<'student' | 'teacher'>(initialRole);
+    const selectedRole: 'student' = 'student';
     const [visitorName, setVisitorName] = useState<string>(() => {
         if (urlNameParam) return urlNameParam;
         try {
@@ -94,15 +91,15 @@ const DemoLoginPage: React.FC = () => {
     // Auto-launch only when ?name=... is explicitly provided in the share link
     useEffect(() => {
         if (!urlNameParam) return;
-        const runKey = `${initialRole}:${requestedLang}:${safeDestination}:${urlNameParam}:${retryTick}`;
+        const runKey = `${selectedRole}:${requestedLang}:${safeDestination}:${urlNameParam}:${retryTick}`;
         if (autoLaunchedRef.current === runKey) return;
         autoLaunchedRef.current = runKey;
 
         const timer = window.setTimeout(() => {
-            void launchDemo({ role: initialRole, customName: urlNameParam });
+            void launchDemo({ role: selectedRole, customName: urlNameParam });
         }, 0);
         return () => window.clearTimeout(timer);
-    }, [initialRole, launchDemo, requestedLang, retryTick, safeDestination, urlNameParam]);
+    }, [selectedRole, launchDemo, requestedLang, retryTick, safeDestination, urlNameParam]);
 
     const handleFormSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -159,11 +156,7 @@ const DemoLoginPage: React.FC = () => {
                         {error ? (
                             <AlertCircle className="w-8 h-8" />
                         ) : launching ? (
-                            selectedRole === 'teacher' ? (
-                                <GraduationCap className="w-8 h-8 animate-bounce" />
-                            ) : (
-                                <Zap className="w-8 h-8 animate-pulse" />
-                            )
+                            <Zap className="w-8 h-8 animate-pulse" />
                         ) : (
                             <Sparkles className="w-8 h-8" />
                         )}
@@ -178,9 +171,7 @@ const DemoLoginPage: React.FC = () => {
                             {error
                                 ? tx('Demo Launch Failed', 'مشكلة في تشغيل الديمو')
                                 : launching
-                                  ? selectedRole === 'teacher'
-                                      ? tx('Opening Teacher Studio...', 'بنجهز استوديو المدرس...')
-                                      : tx('Launching Your Demo...', 'بنجهزلك الديمو...')
+                                  ? tx('Launching Your Demo...', 'بنجهزلك الديمو...')
                                   : tx("What's your name?", 'اسمك إيه؟')}
                         </h1>
                         <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
@@ -273,46 +264,6 @@ const DemoLoginPage: React.FC = () => {
                                     {validationError}
                                 </p>
                             )}
-                        </div>
-
-                        <div className="space-y-1.5 text-start">
-                            <span className="block text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                                {tx('Explore As', 'عايز تجرب كـ')}
-                            </span>
-                            <div className="grid grid-cols-2 gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedRole('student')}
-                                    className={`btn-unstyled py-2.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                                        selectedRole === 'student'
-                                            ? isBento
-                                                ? 'bg-[#bef264] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
-                                                : 'bg-indigo-600 dark:bg-[#bef264] text-white dark:text-[#0a0908] shadow-sm dark:shadow-[0_3px_0_#050504]'
-                                            : isBento
-                                              ? 'bg-white text-black border-2 border-black/30 hover:border-black'
-                                              : 'bg-slate-100 dark:bg-[#1c1917] text-slate-700 dark:text-[#b5aea4] border border-transparent dark:border-[#2e2924]'
-                                    }`}
-                                >
-                                    <Zap className="w-3.5 h-3.5 shrink-0" />
-                                    <span>{tx('Student', 'طالب')}</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedRole('teacher')}
-                                    className={`btn-unstyled py-2.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                                        selectedRole === 'teacher'
-                                            ? isBento
-                                                ? 'bg-[#bae6fd] text-black border-2 border-black shadow-[2px_2px_0px_#000]'
-                                                : 'bg-indigo-600 dark:bg-[#bae6fd] text-white dark:text-[#0a0908] shadow-sm dark:shadow-[0_3px_0_#050504]'
-                                            : isBento
-                                              ? 'bg-white text-black border-2 border-black/30 hover:border-black'
-                                              : 'bg-slate-100 dark:bg-[#1c1917] text-slate-700 dark:text-[#b5aea4] border border-transparent dark:border-[#2e2924]'
-                                    }`}
-                                >
-                                    <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-                                    <span>{tx('Teacher Studio', 'استوديو المدرس')}</span>
-                                </button>
-                            </div>
                         </div>
 
                         <button

@@ -1,7 +1,6 @@
 import { User } from '../models/User.js';
 import { Attempt } from '../models/Attempt.js';
 import { Badge } from '../models/Badge.js';
-import { Class as Clan } from '../models/Class.js';
 import { Challenge } from '../models/Challenge.js';
 import { ShopItem } from '../models/ShopItem.js';
 import { SkillTrackProgress } from '../models/SkillTrackProgress.js';
@@ -10,9 +9,9 @@ import { getEnrichedUser } from '../services/userService.js';
 import { evaluateAndAwardBadges } from '../services/badgeService.js';
 import { escapeRegex } from '../utils/regexUtils.js';
 import { getSharedRuntimeCache } from '../utils/vercelUtils.js';
-import { isDemoUserId, isDemoReq, NON_DEMO_USER_FILTER, isDemoClanDoc } from '../utils/demoFilter.js';
-import { syncClanXp } from '../utils/xpSync.js';
+import { isDemoUserId, isDemoReq, NON_DEMO_USER_FILTER } from '../utils/demoFilter.js';
 import { emitRealtimeBackground } from '../utils/realtimeBroadcast.js';
+import { sendGeneralAlertEmail, isDeliverableEmail } from '../services/emailService.js';
 
 let localLeaderboardCache = { data: null, expiresAt: 0 };
 
@@ -501,26 +500,6 @@ export const getPublicUserProfile = async (req, res) => {
             totalScore: { $gt: targetUser.totalScore || 0 }
         }) + 1;
 
-        // Clan details if associated with a clan
-        let clan = null;
-        if (targetUser.clanId) {
-            const clanDoc = await Clan.findOne({ clanId: targetUser.clanId }).lean();
-            if (clanDoc && (isDemoUserId(currentUserId) || !isDemoClanDoc(clanDoc))) {
-                const member = clanDoc.members?.find(m => m.userId === targetUser.userId);
-                clan = {
-                    clanId: clanDoc.clanId,
-                    name: clanDoc.name,
-                    tag: clanDoc.tag,
-                    description: clanDoc.description,
-                    level: clanDoc.level,
-                    totalXP: clanDoc.totalXP,
-                    logo: clanDoc.logo,
-                    role: member?.role || 'member',
-                    contribution: member?.contribution || 0
-                };
-            }
-        }
-
         // Fetch recent 25 public attempts
         const attempts = await Attempt.find({ userId: targetUser.userId })
             .sort({ completedAt: -1 })
@@ -582,10 +561,8 @@ export const getPublicUserProfile = async (req, res) => {
             user: {
                 ...safeUser,
                 rank,
-                friendsCount: targetUser.friends?.length || 0,
                 badgesCount: targetUser.badges?.length || 0
             },
-            clan,
             attempts,
             activityHeatmap,
             totalYearAttempts,
@@ -668,10 +645,6 @@ export const claimArcadeXp = async (req, res) => {
         }
 
         await user.save();
-
-        if (awardedPlatformXp > 0 && user.clanId) {
-            await syncClanXp(user.userId, awardedPlatformXp, user.clanId);
-        }
 
         res.json({
             awardedPlatformXp,
@@ -756,5 +729,58 @@ export const saveWorkspaceLayout = async (req, res) => {
     } catch (error) {
         console.error('Error saving workspace layout:', error);
         return res.status(500).json({ message: 'Failed to save workspace layout' });
+    }
+};
+
+/**
+ * Admin Outreach: Send email reminders (quiz, tournament, daily challenge, or custom)
+ * to all users, users in a specific track, or specific userIds.
+ */
+export const sendAdminReminder = async (req, res) => {
+    try {
+        const { title, message, targetType = 'all', trackId, userIds = [], ctaLabel, ctaUrl } = req.body || {};
+        if (!title || !String(title).trim() || !message || !String(message).trim()) {
+            return res.status(400).json({ message: 'Title and message are required' });
+        }
+
+        const query = { ...NON_DEMO_USER_FILTER, role: { $ne: 'admin' } };
+        if (targetType === 'track' && trackId) {
+            query.$or = [{ primaryTrackId: trackId }, { unlockedTracks: trackId }];
+        } else if (targetType === 'selected' && Array.isArray(userIds) && userIds.length > 0) {
+            query.userId = { $in: userIds };
+        }
+
+        const recipients = await User.find(query).select('userId name email').lean();
+        const deliverable = recipients.filter((u) => u.email && isDeliverableEmail(u.email));
+
+        let sent = 0;
+        let failed = 0;
+        for (const u of deliverable) {
+            try {
+                await sendGeneralAlertEmail({
+                    email: u.email,
+                    name: u.name || 'Player',
+                    subject: String(title).trim(),
+                    title: String(title).trim(),
+                    message: String(message).trim(),
+                    ctaLabel: ctaLabel || 'Open Quiz Platform',
+                    ctaUrl: ctaUrl || '/'
+                });
+                sent++;
+            } catch {
+                failed++;
+            }
+        }
+
+        return res.json({
+            success: true,
+            totalMatched: recipients.length,
+            deliverableCount: deliverable.length,
+            sent,
+            failed
+        });
+    } catch (error) {
+        console.error('Error sending admin reminder:', error);
+        return res.status(500).json({ message: 'Failed to send reminder emails', error: error.message });
     }
 };

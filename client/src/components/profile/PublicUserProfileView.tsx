@@ -5,13 +5,8 @@ import {
     Flame,
     Clock,
     Star,
-    Check,
     CheckCircle2,
     XCircle,
-    UserPlus,
-    UserCheck,
-    MessageCircle,
-    Swords,
     Share2,
     ExternalLink,
     Loader2,
@@ -20,32 +15,18 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import Avatar from '../Avatar';
-import { ClanEmblem } from '../social/ClassEmblem';
 import { GitHubActivityHeatmap } from './GitHubActivityHeatmap';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { useChat } from '../../context/ChatContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useNotification } from '../../context/NotificationContext';
 import { calculateLevel } from '../../lib/gamification';
-import type { UserData, ClanLogo } from '../../types';
+import type { UserData } from '../../types';
 
 export interface PublicUserProfileData {
     user: UserData & {
-        friendsCount?: number;
         badgesCount?: number;
     };
-    clan?: {
-        clanId: string;
-        name: string;
-        tag: string;
-        description: string;
-        level: number;
-        totalXP: number;
-        logo?: ClanLogo;
-        role: 'leader' | 'elder' | 'member';
-        contribution: number;
-    } | null;
     attempts: Array<{
         attemptId: string;
         quizId: string;
@@ -78,7 +59,6 @@ export const PublicUserProfileView: React.FC<PublicUserProfileViewProps> = ({
     isModal = false
 }) => {
     const { currentUser } = useAuth();
-    const { openChat } = useChat();
     const { isBento } = useTheme();
     const { showNotification } = useNotification();
     const navigate = useNavigate();
@@ -86,7 +66,6 @@ export const PublicUserProfileView: React.FC<PublicUserProfileViewProps> = ({
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [profile, setProfile] = useState<PublicUserProfileData | null>(null);
-    const [friendActionLoading, setFriendActionLoading] = useState(false);
     const [activeTab, setActiveTab] = useState<'overview' | 'achievements' | 'activity' | 'history'>('overview');
 
     // Fetch user public profile
@@ -116,43 +95,6 @@ export const PublicUserProfileView: React.FC<PublicUserProfileViewProps> = ({
         return () => { isMounted = false; };
     }, [userId, currentUser?.userId]);
 
-    // Handle Friend Request Send
-    const handleSendFriendRequest = async () => {
-        if (!currentUser || currentUser.userId === 'guest') {
-            showNotification('error', 'Please log in to add friends');
-            return;
-        }
-        if (!profile) return;
-
-        setFriendActionLoading(true);
-        try {
-            await api.sendFriendRequest(profile.user.userId);
-            setProfile(prev => prev ? { ...prev, relationship: 'pending_outgoing' } : prev);
-            showNotification('success', `Friend request sent to ${profile.user.name}!`);
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Failed to send request';
-            showNotification('error', message);
-        } finally {
-            setFriendActionLoading(false);
-        }
-    };
-
-    // Handle Accept Friend Request
-    const handleAcceptFriendRequest = async () => {
-        if (!profile) return;
-        setFriendActionLoading(true);
-        try {
-            await api.respondToFriendRequest(profile.user.userId, 'accept');
-            setProfile(prev => prev ? { ...prev, relationship: 'friend' } : prev);
-            showNotification('success', `You are now friends with ${profile.user.name}!`);
-        } catch (err: unknown) {
-            const message = err instanceof Error ? err.message : 'Failed to accept request';
-            showNotification('error', message);
-        } finally {
-            setFriendActionLoading(false);
-        }
-    };
-
     // Handle Copy Profile Link
     const handleShareProfile = async () => {
         const url = `${window.location.origin}/profile/${encodeURIComponent(userId)}`;
@@ -162,20 +104,6 @@ export const PublicUserProfileView: React.FC<PublicUserProfileViewProps> = ({
         } catch {
             showNotification('info', `Profile link: ${url}`);
         }
-    };
-
-    // Handle Direct Message
-    const handleOpenChat = () => {
-        if (!profile) return;
-        if (onClose) onClose();
-        openChat('direct', profile.user);
-    };
-
-    // Handle 1v1 Duel Challenge
-    const handleStartChallenge = () => {
-        if (!profile) return;
-        if (onClose) onClose();
-        navigate('/social', { state: { challengeTargetId: profile.user.userId } });
     };
 
     if (loading) {
@@ -214,7 +142,7 @@ export const PublicUserProfileView: React.FC<PublicUserProfileViewProps> = ({
         );
     }
 
-    const { user, clan, attempts, activityHeatmap, totalYearAttempts, relationship } = profile;
+    const { user, attempts, activityHeatmap, totalYearAttempts, relationship } = profile;
 
     // Gamification level stats
     const currentXP = user.xp || 0;
@@ -339,32 +267,13 @@ export const PublicUserProfileView: React.FC<PublicUserProfileViewProps> = ({
                                         <span>{equippedBadge.title || equippedBadge.name}</span>
                                     </span>
                                 )}
-
-                                {clan && (
-                                    <div
-                                        onClick={() => {
-                                            if (onClose) onClose();
-                                            navigate('/clans');
-                                        }}
-                                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-black transition-all cursor-pointer ${
-                                            isBento
-                                                ? 'bg-[#fed7aa] text-black border border-black shadow-[1.5px_1.5px_0px_#000] hover:-translate-y-0.5'
-                                                : 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30 hover:bg-sky-500/25'
-                                        }`}
-                                        title={`Clan ${clan.name}`}
-                                    >
-                                        <ClanEmblem logo={clan.logo} tag={clan.tag} size="xs" />
-                                        <span>[{clan.tag}] {clan.name}</span>
-                                        <span className="text-[10px] opacity-75 font-semibold">({clan.role})</span>
-                                    </div>
-                                )}
                             </div>
                         </div>
                     </div>
 
-                    {/* Right: Dynamic Social & Friendship Actions */}
+                    {/* Right: Profile Actions */}
                     <div className="flex items-center gap-2.5 flex-wrap w-full md:w-auto justify-end">
-                        {relationship === 'self' ? (
+                        {relationship === 'self' && (
                             <button
                                 type="button"
                                 onClick={() => {
@@ -378,84 +287,6 @@ export const PublicUserProfileView: React.FC<PublicUserProfileViewProps> = ({
                                 }`}
                             >
                                 Edit Your Profile
-                            </button>
-                        ) : relationship === 'friend' ? (
-                            <>
-                                <span className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black ${
-                                    isBento
-                                        ? 'bg-[#bef264] text-black border-2 border-black shadow-[1.5px_1.5px_0px_#000]'
-                                        : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                                }`}>
-                                    <UserCheck className="w-3.5 h-3.5" />
-                                    <span>Friends</span>
-                                </span>
-
-                                <button
-                                    type="button"
-                                    onClick={handleOpenChat}
-                                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                                        isBento
-                                            ? 'bg-[#93c5fd] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000] hover:-translate-y-0.5'
-                                            : 'bg-sky-600 text-white hover:bg-sky-700 shadow-sm'
-                                    }`}
-                                >
-                                    <MessageCircle className="w-3.5 h-3.5" />
-                                    <span>Message</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={handleStartChallenge}
-                                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                                        isBento
-                                            ? 'bg-[#fde047] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000] hover:-translate-y-0.5'
-                                            : 'bg-amber-500 text-black hover:bg-amber-400 font-bold'
-                                    }`}
-                                >
-                                    <Swords className="w-3.5 h-3.5" />
-                                    <span>1v1 Duel</span>
-                                </button>
-                            </>
-                        ) : relationship === 'pending_outgoing' ? (
-                            <span className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black ${
-                                isBento
-                                    ? 'bg-slate-100 text-black border-2 border-black shadow-[1.5px_1.5px_0px_#000]'
-                                    : 'bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-white/10'
-                            }`}>
-                                <Clock className="w-3.5 h-3.5 animate-spin" />
-                                <span>Friend Request Sent</span>
-                            </span>
-                        ) : relationship === 'pending_incoming' ? (
-                            <button
-                                type="button"
-                                onClick={handleAcceptFriendRequest}
-                                disabled={friendActionLoading}
-                                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                                    isBento
-                                        ? 'bg-[#bef264] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000]'
-                                        : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                }`}
-                            >
-                                <Check className="w-3.5 h-3.5" />
-                                <span>Accept Friend Request</span>
-                            </button>
-                        ) : (
-                            <button
-                                type="button"
-                                onClick={handleSendFriendRequest}
-                                disabled={friendActionLoading}
-                                className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer active:scale-95 ${
-                                    isBento
-                                        ? 'bg-[#bef264] text-black border-2 border-black shadow-[3px_3px_0px_#000] hover:shadow-[4px_4px_0px_#000] hover:-translate-y-0.5'
-                                        : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-md shadow-indigo-600/25'
-                                }`}
-                            >
-                                {friendActionLoading ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                    <UserPlus className="w-3.5 h-3.5" />
-                                )}
-                                <span>Add Friend</span>
                             </button>
                         )}
 

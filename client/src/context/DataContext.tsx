@@ -57,11 +57,10 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const loadPublicData = async () => {
             setLoadingQuizzes(true);
             try {
-                const canSeeHiddenQuizzes = isAdmin || currentUser?.role === 'teacher';
-                const [quizzesRes, subjectsRes, tracksRes, leaderboardRes] = await Promise.allSettled([
+                const canSeeHiddenQuizzes = isAdmin;
+                const [quizzesRes, subjectsRes, leaderboardRes] = await Promise.allSettled([
                     canSeeHiddenQuizzes ? api.getQuizzes(undefined, true) : api.getQuizzes(),
                     api.getSubjects(),
-                    api.getSkillTracks(),
                     api.getLeaderboard()
                 ]);
 
@@ -71,9 +70,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 if (subjectsRes.status === 'fulfilled' && Array.isArray(subjectsRes.value)) {
                     setSubjects(subjectsRes.value);
                 }
-                if (tracksRes.status === 'fulfilled' && Array.isArray(tracksRes.value)) {
-                    setSkillTracks(tracksRes.value);
-                }
+                setSkillTracks([]);
                 if (leaderboardRes.status === 'fulfilled' && Array.isArray(leaderboardRes.value)) {
                     const isDemoViewer = currentUser?.userId === 'demo_student' || currentUser?.userId === 'demo_teacher';
                     const filteredLb = isDemoViewer
@@ -103,14 +100,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 // Admin fetches everything
                 const { users, attempts, badges, subjects: adminSubjects, meta } = await api.getData(uid);
 
-                // Admins also need quizzes and skill tracks
+                // Admins also need quizzes
                 try {
-                    const [freshQuizzes, sTracks] = await Promise.all([
-                        api.getQuizzes(undefined, true),
-                        api.getSkillTracks()
-                    ]);
+                    const freshQuizzes = await api.getQuizzes(undefined, true);
                     if (Array.isArray(freshQuizzes)) setAvailableQuizzes(freshQuizzes);
-                    setSkillTracks(sTracks || []);
+                    setSkillTracks([]);
                 } catch (e) {
                     console.error('Failed to load admin extra data:', e);
                 }
@@ -129,15 +123,14 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 // Regular user fetches optimized set
                 const { attempts, badges, users, challenges: userChallenges } = await api.getUserData(uid);
 
-                // Also fetch quizzes, skill tracks, and subjects for regular users
+                // Also fetch quizzes and subjects for regular users
                 try {
-                    const [freshQuizzes, tracksRes, subjectsRes] = await Promise.all([
-                        api.getQuizzes(undefined, currentUser?.role === 'teacher' ? true : undefined),
-                        api.getSkillTracks(),
+                    const [freshQuizzes, subjectsRes] = await Promise.all([
+                        api.getQuizzes(),
                         api.getSubjects()
                     ]);
                     if (Array.isArray(freshQuizzes)) setAvailableQuizzes(freshQuizzes);
-                    setSkillTracks(tracksRes || []);
+                    setSkillTracks([]);
                     setSubjects(subjectsRes || []);
                 } catch (e) {
                     console.error('Failed to load user extra data:', e);

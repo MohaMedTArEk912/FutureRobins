@@ -92,8 +92,7 @@ const InstallPWA: React.FC<InstallPWAProps> = ({ inline = false }) => {
         location.pathname.startsWith('/quiz') ||
         location.pathname.startsWith('/game') ||
         location.pathname.startsWith('/results') ||
-        location.pathname.startsWith('/live-arena') ||
-        location.pathname.startsWith('/classroom');
+        location.pathname.startsWith('/live-arena');
 
     const handleInstallClick = async (evt: React.MouseEvent) => {
         evt.preventDefault();

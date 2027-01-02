@@ -8,7 +8,6 @@ import { SkillTrackProgress } from '../models/SkillTrackProgress.js';
 import { updateSkillTrackProgress } from '../services/progressService.js';
 import { syncClanXp } from '../utils/xpSync.js';
 
-import { checkAndUnlockBadges } from './badgeNodeController.js';
 import { evaluateAndAwardBadges } from '../services/badgeService.js';
 import { evaluateTextAnswer } from '../utils/textSimilarity.js';
 import { sendQuizResultEmail } from '../services/emailService.js';
@@ -548,7 +547,7 @@ export const getAttemptDetails = async (req, res) => {
     }
 
     const caller = req.user;
-    const isStaff = Boolean(caller && (caller.role === 'admin' || caller.role === 'teacher' || caller.isAdmin === true));
+    const isStaff = Boolean(caller && (caller.role === 'admin' || caller.isAdmin === true));
     const isOwner = Boolean(caller && String(attempt.userId) === String(caller.userId));
     if (!isStaff && !isOwner) {
       return res.status(403).json({ success: false, message: 'Forbidden: You do not have permission to inspect this attempt' });
