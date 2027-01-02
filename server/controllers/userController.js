@@ -744,10 +744,17 @@ export const sendAdminReminder = async (req, res) => {
         }
 
         const query = { ...NON_DEMO_USER_FILTER, role: { $ne: 'admin' } };
-        if (targetType === 'track' && trackId) {
+        if (targetType === 'track') {
+            if (!trackId) {
+                return res.status(400).json({ message: 'Please select a target track.' });
+            }
             query.$or = [{ primaryTrackId: trackId }, { unlockedTracks: trackId }];
-        } else if (targetType === 'selected' && Array.isArray(userIds) && userIds.length > 0) {
-            query.userId = { $in: userIds };
+        } else if (targetType === 'selected') {
+            const cleanIds = Array.isArray(userIds) ? userIds.filter(Boolean) : [];
+            if (cleanIds.length === 0) {
+                return res.status(400).json({ message: 'Please select at least one player.' });
+            }
+            query.userId = { $in: cleanIds };
         }
 
         const recipients = await User.find(query).select('userId name email').lean();
@@ -755,18 +762,25 @@ export const sendAdminReminder = async (req, res) => {
 
         let sent = 0;
         let failed = 0;
+        const senderName = req.user?.name || 'Quiz Platform Admin';
+        const safeLink = typeof ctaUrl === 'string' && ctaUrl.trim() ? ctaUrl.trim() : '/';
+
         for (const u of deliverable) {
             try {
-                await sendGeneralAlertEmail({
+                const mailRes = await sendGeneralAlertEmail({
                     email: u.email,
-                    name: u.name || 'Player',
-                    subject: String(title).trim(),
+                    recipientName: u.name || 'Player',
+                    senderName,
                     title: String(title).trim(),
                     message: String(message).trim(),
-                    ctaLabel: ctaLabel || 'Open Quiz Platform',
-                    ctaUrl: ctaUrl || '/'
+                    link: safeLink,
+                    ctaLabel: ctaLabel ? String(ctaLabel).trim() : 'Open Quiz Platform →'
                 });
-                sent++;
+                if (mailRes && mailRes.success === false) {
+                    failed++;
+                } else {
+                    sent++;
+                }
             } catch {
                 failed++;
             }

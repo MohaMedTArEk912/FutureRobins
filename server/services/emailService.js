@@ -1243,7 +1243,8 @@ export async function sendGeneralAlertEmail({
   senderName,
   title,
   message,
-  link = '/'
+  link = '/',
+  ctaLabel = 'Open Alert →'
 }) {
   if (!isDeliverableEmail(email)) {
     return { success: false, status: 'skipped_undeliverable' };
@@ -1264,7 +1265,7 @@ export async function sendGeneralAlertEmail({
     introHtml: `<p>You received an alert from <strong>${safeSender}</strong>:</p>`,
     calloutHtml: `<div class="callout">${safeMessage}</div>`,
     ctaHref: escapeHtml(targetUrl),
-    ctaLabel: 'Open Alert →',
+    ctaLabel: escapeHtml(ctaLabel || 'Open Alert →'),
     footerNote: 'Quiz Platform Notifications'
   });
 

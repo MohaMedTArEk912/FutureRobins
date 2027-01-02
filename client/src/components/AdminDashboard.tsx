@@ -672,7 +672,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 title: 'Instructor Outreach & Reminders',
                 shortTitle: 'Outreach',
                 category: 'Player Engagement',
-                subtitle: 'Send quiz, daily challenge, and tournament email reminders to all players or specific tracks.',
+                subtitle: 'Send quiz, daily challenge, and tournament email reminders to specific players, a track, or everyone.',
                 icon: GraduationCap,
                 accent: 'lime',
                 defaultWeight: 'lg',
@@ -705,7 +705,11 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                 ),
                 renderWorkspace: () => (
-                    <AdminOutreachView subjects={safeSubjects.map((s) => ({ _id: s._id || '', title: s.title }))} />
+                    <AdminOutreachView
+                        subjects={safeSubjects.map((s) => ({ _id: s._id || '', title: s.title }))}
+                        users={users}
+                        onNotification={handleNotification}
+                    />
                 )
             },
             {
