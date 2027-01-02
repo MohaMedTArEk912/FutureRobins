@@ -1,4 +1,3 @@
-import CampusRobin from './CampusRobin'
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useTheme } from '../context/ThemeContext.tsx';
 import { useOptionalAuth } from '../context/AuthContext.tsx';
@@ -17,7 +16,7 @@ export interface AnimatedCharacterProps {
     className?: string;
 }
 
-const LegacyCharacter: React.FC<AnimatedCharacterProps> = ({
+export const AnimatedCharacter: React.FC<AnimatedCharacterProps> = ({
     isEmailFocused,
     isPasswordFocused,
     showPassword = false,
@@ -246,8 +245,4 @@ const LegacyCharacter: React.FC<AnimatedCharacterProps> = ({
     );
 };
 
-export const AnimatedCharacter:React.FC<AnimatedCharacterProps> = props => {
-    const {theme}=useTheme()
-    return theme==='campus' ? <CampusRobin portrait quiet={props.isPasswordFocused || props.isEmailFocused}/> : <LegacyCharacter {...props}/>
-}
 export default AnimatedCharacter;

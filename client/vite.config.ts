@@ -24,8 +24,8 @@ export default defineConfig(({ command, mode }) => ({
         name: 'Quiz Platform',
         short_name: 'Quiz Platform',
         description: 'Practice programming with quizzes, follow skill tracks, solve daily coding challenges, and play live with friends.',
-        theme_color: '#101333',
-        background_color: '#101333',
+        theme_color: '#f5f3ec',
+        background_color: '#f5f3ec',
         display: 'standalone',
         display_override: ['window-controls-overlay', 'standalone', 'minimal-ui'],
         launch_handler: {

@@ -1,4 +1,3 @@
-import CampusSky from './components/CampusSky'
 import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
@@ -106,7 +105,6 @@ const App: React.FC = () => {
   return (
     <ErrorBoundary>
       <Router>
-        <CampusSky />
         <ScrollToTop />
         <AuthProvider>
           <LanguageAccountSync />

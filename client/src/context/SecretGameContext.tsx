@@ -103,8 +103,8 @@ export const SecretGameProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     );
 
     const launchNoirSnake = useCallback(() => {
-        // Both dark themes share the existing arcade
-        if (theme === 'bento') return;
+        // Strictly Dark Mode (Noir Studio) only
+        if (theme !== 'dark') return;
         launchGame('noir-snake');
     }, [theme, launchGame]);
 
@@ -142,7 +142,7 @@ export const SecretGameProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     // Safety guard: immediately close the active secret game if the user switches to the other theme
     useEffect(() => {
         const mismatch =
-            (activeGame === 'noir-snake' && theme === 'bento') ||
+            (activeGame === 'noir-snake' && theme !== 'dark') ||
             (activeGame === 'bento-arcade' && theme !== 'bento');
         if (mismatch) {
             clearPendingTimer();

@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#101333" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#f5f3ec" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="application-name" content="Quiz Platform" />
     <meta name="apple-mobile-web-app-title" content="Quiz Platform" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -34,10 +34,10 @@
       (function () {
         try {
           var saved = localStorage.getItem('theme') || sessionStorage.getItem('theme');
-          var theme = saved === 'bento' ? 'bento' : saved === 'dark' || saved === 'light' ? 'dark' : 'campus';
-          if (saved === 'light') {
-            localStorage.setItem('theme', 'dark');
-            sessionStorage.setItem('theme', 'dark');
+          var theme = saved === 'dark' ? 'dark' : 'bento';
+          if (saved && saved !== 'dark' && saved !== 'bento') {
+            localStorage.setItem('theme', 'bento');
+            sessionStorage.setItem('theme', 'bento');
           }
           var root = document.documentElement;
           root.setAttribute('data-theme', theme);
@@ -49,11 +49,6 @@
           } else {
             root.classList.add('dark');
             if (metaTheme) metaTheme.setAttribute('content', '#0a0908');
-          }
-
-          var themeMeta = document.querySelector('meta[name="theme-color"]');
-          if (themeMeta) {
-            themeMeta.setAttribute('content', theme === 'bento' ? '#ffffff' : theme === 'campus' ? '#101333' : '#0a0908');
           }
 
           var isWco = !!(window.matchMedia && window.matchMedia('(display-mode: window-controls-overlay)').matches);
@@ -84,7 +79,9 @@
       #loading-screen {
         position: fixed;
         inset: 0;
-        background-color: #0a0908;
+        background-color: #f5f3ec;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='12' cy='12' r='1.25' fill='%23000000' fill-opacity='0.2'/%3E%3C/svg%3E");
+        background-size: 24px 24px;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -123,17 +120,18 @@
         font-size: 16px;
         font-weight: 800;
         letter-spacing: -0.02em;
-        color: #f5f3ec;
-      }
-
-      html.bento .pwa-splash-title {
         color: #000000;
       }
 
-      html.dark:not([data-theme="campus"]) #loading-screen {background:#0a0908;color:white}
-      html[data-theme="campus"] #loading-screen {background:#101333;color:white}
+      html.dark .pwa-splash-title,
+      html[data-theme="dark"] .pwa-splash-title {
+        color: #f5f3ec;
+      }
+
+      html.dark #loading-screen,
       html[data-theme="dark"] #loading-screen {
         background-color: #0a0908;
+        background-image: none;
       }
 
       html.bento #loading-screen,
@@ -151,14 +149,15 @@
       .spinner {
         width: 34px;
         height: 34px;
-        border: 2.5px solid rgba(15, 23, 42, 0.12);
-        border-top-color: #0f172a;
+        border: 3px solid rgba(0, 0, 0, 0.14);
+        border-top-color: #000000;
         border-radius: 9999px;
         animation: spin 0.75s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
       }
 
       html.dark .spinner,
       html[data-theme="dark"] .spinner {
+        border-width: 2.5px;
         border-color: rgba(245, 243, 236, 0.14);
         border-top-color: #bef264;
       }
@@ -168,13 +167,6 @@
         border-width: 3px;
         border-color: rgba(0, 0, 0, 0.14);
         border-top-color: #000000;
-      }
-
-      @media (prefers-color-scheme: dark) {
-        html:not([data-theme]) .spinner {
-          border-color: rgba(245, 243, 236, 0.14);
-          border-top-color: #bef264;
-        }
       }
 
       @keyframes spin {

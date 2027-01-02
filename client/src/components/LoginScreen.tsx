@@ -27,7 +27,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onSwitchToRegister, 
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [mascotGender, setMascotGender] = useState<MascotGender>(() => getStoredMascotGender());
-    const { isBento,theme } = useTheme();
+    const { isBento } = useTheme();
     const { isArabic, tx } = useLanguage();
 
     // Focus states for the mascot "living" feel
@@ -144,7 +144,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onSwitchToRegister, 
                     </div>
 
                     {/* Interactive Boy / Girl Character Switcher (hidden once user has a saved gender) */}
-                    {theme!=='campus' && !hasSavedGender && (
+                    {!hasSavedGender && (
                         <div className={`inline-flex items-center gap-1.5 p-1.5 rounded-2xl mb-5 ${
                             isBento
                                 ? 'bg-white border-[2.5px] border-black shadow-[4px_4px_0px_#000]'
@@ -258,7 +258,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onSwitchToRegister, 
                                     compact
                                 />
                             </button>
-                            {theme!=='campus' && !hasSavedGender && (
+                            {!hasSavedGender && (
                                 <div className={`inline-flex items-center gap-1 p-1 rounded-full mb-2.5 ${
                                     isBento
                                         ? 'bg-[#f5f3ec] border-2 border-black shadow-[2px_2px_0px_#000]'

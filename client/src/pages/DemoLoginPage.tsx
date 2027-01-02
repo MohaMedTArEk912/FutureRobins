@@ -1,4 +1,3 @@
-import CampusRobin from '../components/CampusRobin'
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -20,7 +19,7 @@ const DEMO_VISITOR_NAME_KEY = 'demoVisitorName';
 
 const DemoLoginPage: React.FC = () => {
     const { demoLogin } = useAuth();
-    const { isBento, theme } = useTheme();
+    const { isBento } = useTheme();
     const { language, tx } = useLanguage();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
@@ -159,7 +158,7 @@ const DemoLoginPage: React.FC = () => {
                     >
                         {error ? (
                             <AlertCircle className="w-8 h-8" />
-                        ) : theme==='campus' ? <CampusRobin/> : launching ? (
+                        ) : launching ? (
                             selectedRole === 'teacher' ? (
                                 <GraduationCap className="w-8 h-8 animate-bounce" />
                             ) : (

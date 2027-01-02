@@ -26,7 +26,7 @@ export const AuthThemeButton: React.FC<AuthThemeButtonProps> = ({ className = ''
         >
             <Palette className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isBento ? 'text-black' : 'text-[#bef264]'}`} />
             <span className="text-[11px] sm:hidden">
-                {theme === 'campus' ? tx('Night Campus','المدرسة ليلاً') : theme === 'bento' ? tx('Bento', 'بينتو') : tx('Noir', 'نوار')}
+                {theme === 'bento' ? tx('Bento', 'بينتو') : tx('Noir', 'نوار')}
             </span>
             <span className="text-xs hidden sm:inline">{tx('Change Theme', 'تغيير الثيم')}</span>
         </button>

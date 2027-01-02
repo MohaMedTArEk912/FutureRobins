@@ -1,4 +1,3 @@
-import CampusRobin from '../components/CampusRobin'
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
     Users,
@@ -139,7 +138,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const [searchParams, setSearchParams] = useSearchParams();
     const { isBento, theme, openThemeModal } = useTheme();
     const { tx, isArabic } = useLanguage();
-    const currentThemeLabel = theme === 'campus' ? 'Night Campus' : theme === 'bento' ? 'Neo-Brutalist' : 'Noir Studio';
+    const currentThemeLabel = theme === 'bento' ? 'Neo-Brutalist' : 'Noir Studio';
     const { skillTracks, platformStats } = useData();
 
     const [isSettingsDropdownOpen, setIsSettingsDropdownOpen] = useState(false);
@@ -1242,7 +1241,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     ? 'bg-[#0d9488] border-2 border-black shadow-[2px_2px_0px_#000] group-hover:-translate-x-0.5 group-hover:-translate-y-0.5'
                                     : 'bg-indigo-600 dark:bg-[#bef264] dark:text-[#0a0908] shadow-md group-hover:scale-105'
                             }`}>
-                                {theme==="campus"?<CampusRobin/>:<Trophy className="w-4 h-4 sm:w-5 sm:h-5" />}
+                                <Trophy className="w-4 h-4 sm:w-5 sm:h-5" />
                             </div>
                             <div className="min-w-0">
                                 <h1 className="text-base sm:text-lg font-black tracking-tight truncate">
@@ -1483,7 +1482,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                                         </span>
                                                     </div>
                                                     <div className={`text-[10px] truncate ${isBento ? 'text-black/60' : 'text-gray-400 dark:text-[#a8a29e]'}`}>
-                                                        Choose Night Campus, Noir Studio or Bento
+                                                        Switch Neo-Brutalist Bento &amp; Noir Studio
                                                     </div>
                                                 </div>
                                             </div>

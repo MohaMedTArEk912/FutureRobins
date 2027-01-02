@@ -59,7 +59,7 @@ export const RoamingStudyBuddy: React.FC = () => {
     const currentUser = auth?.currentUser ?? null;
     const { allAttempts, availableQuizzes, skillTracks, challenges, userWithRank } = useData();
     const { language, tx } = useLanguage();
-    const { isBento,theme } = useTheme();
+    const { isBento } = useTheme();
     const { isOpen: isChatOpen, openBuddyChat } = useChat();
     const location = useLocation();
     const navigate = useNavigate();
@@ -610,12 +610,12 @@ export const RoamingStudyBuddy: React.FC = () => {
                     isHovered ? 'sm:scale-105' : ''
                 }`}
             >
-                {theme==="campus"?<img className="campus-buddy" draggable={false} alt="" width="64" height="59" src="/campus/robin.png"/>:<FullBodyBuddy
+                <FullBodyBuddy
                     avatar={currentUser.avatar}
                     moodOverride={activeMood}
                     action={displayAction}
                     facing={facing}
-                />}
+                />
             </div>
         </div>
     );

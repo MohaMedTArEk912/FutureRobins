@@ -1,4 +1,3 @@
-import CampusRobin from '../components/CampusRobin'
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -358,7 +357,7 @@ export const ClassroomPage: React.FC = () => {
                 {/* Compact Studio Header with Host / Join Switcher */}
                 <div className={`p-3.5 sm:p-4 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0 ${cardClass}`}>
                     <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2"><CampusRobin/>
+                        <div className="flex flex-wrap items-center gap-2">
                             <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                                 isBento
                                     ? 'bg-[#93c5fd] text-black border border-black'
@@ -477,7 +476,7 @@ export const ClassroomPage: React.FC = () => {
         }`}>
             <div className={`p-3.5 sm:p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0 ${cardClass}`}>
                 <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2"><CampusRobin/>
+                    <div className="flex flex-wrap items-center gap-2">
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                             isBento
                                 ? 'bg-[#93c5fd] text-black border border-black'

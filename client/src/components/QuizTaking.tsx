@@ -1,4 +1,3 @@
-import CampusRobin from '../components/CampusRobin'
 import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
 import { Clock, CheckCircle, XCircle, Target, Zap, Shield, Lightbulb, ArrowLeft, ShoppingBag, Coins, Keyboard, WifiOff, Globe, List, Flag, Sparkles, RotateCcw, RefreshCw, AlertCircle, Plus, Link2, ListOrdered, Code, Type } from 'lucide-react';
 import type { Quiz, Question, UserData, QuizResult, AttemptAnswers, PoolProgressData, IntegrityTelemetry, IntegrityTelemetryEvent } from '../types';
@@ -1929,7 +1928,7 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                     <div className="flex items-center gap-2 sm:gap-3.5 min-w-0 flex-1">
                         <button
                             type="button"
-                            aria-label="Go back" data-back="quiz"
+                            aria-label="Go back"
                             onClick={onBack}
                             className={`flex items-center justify-center p-1.5 sm:p-2 rounded-xl transition-all cursor-pointer shrink-0 ${
                                 isBento
@@ -1938,7 +1937,7 @@ const QuizTaking: React.FC<QuizTakingProps> = ({
                             }`}
                         >
                             <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" />
-                        </button><CampusRobin quiet/>
+                        </button>
                         <div className="flex items-center gap-2 min-w-0">
                             <span className={`text-[10px] sm:text-xs font-black uppercase tracking-wider truncate max-w-[155px] sm:max-w-xs px-2.5 py-1 rounded-lg ${
                                 isBento

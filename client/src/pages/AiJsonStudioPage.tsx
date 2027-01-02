@@ -1,4 +1,3 @@
-import CampusRobin from '../components/CampusRobin'
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -927,12 +926,9 @@ const AiJsonStudioPage: React.FC = () => {
                                     <Sparkles className="w-4 h-4" />
                                 </div>
                                 <div className="min-w-0">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                        <CampusRobin quiet/>
-                                        <h1 className="text-sm sm:text-lg font-black tracking-tight truncate">
-                                            {tx('AI JSON Refiner Studio', 'استوديو تحسين JSON بالذكاء الاصطناعي')}
-                                        </h1>
-                                    </div>
+                                    <h1 className="text-sm sm:text-lg font-black tracking-tight truncate">
+                                        {tx('AI JSON Refiner Studio', 'استوديو تحسين JSON بالذكاء الاصطناعي')}
+                                    </h1>
                                     <p className={`text-[11px] truncate hidden sm:block ${isBento ? 'text-black/65 font-semibold' : 'text-[#a8a29e]'}`}>
                                         {tx('Audit schemas, preserve what must remain, and compare Old vs. New side-by-side', 'راجع وصلّح وطوّر ملفات JSON مع الحفاظ على طلباتك ومقارنة القديم بالجديد')}
                                     </p>
@@ -952,7 +948,7 @@ const AiJsonStudioPage: React.FC = () => {
                                 title={tx('Switch Platform Theme', 'تغيير ثيم المنصة')}
                             >
                                 <Palette className={`w-4 h-4 ${isBento ? 'text-black' : 'text-[#bef264]'}`} />
-                                <span className="hidden sm:inline">{theme === 'campus' ? tx('Night Campus','المدرسة ليلاً') : theme === 'bento' ? tx('Bento', 'بينتو') : tx('Noir', 'نوار')}</span>
+                                <span className="hidden sm:inline">{theme === 'bento' ? tx('Bento', 'بينتو') : tx('Noir', 'نوار')}</span>
                             </button>
                         </div>
                     </div>

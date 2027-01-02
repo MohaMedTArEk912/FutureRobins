@@ -1,4 +1,3 @@
-import CampusRobin from '../components/CampusRobin'
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
 import {
     User,
@@ -154,7 +153,7 @@ const Navbar: React.FC<NavbarProps> = ({
                             : 'border border-transparent text-[#f5f3ec] hover:bg-[#1c1917]/80'
                 }`}
             >
-                <CampusRobin/><span className="text-sm sm:text-base font-black tracking-tight whitespace-nowrap truncate">
+                <span className="text-sm sm:text-base font-black tracking-tight whitespace-nowrap truncate">
                     {tx('Quiz Platform', 'منصة الاختبارات')}
                 </span>
                 {showStatusDot && (isRoot || !title || title === 'Quiz Platform') && (

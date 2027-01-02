@@ -34,7 +34,7 @@ export const ThemeSelectionModal: React.FC<ThemeSelectionModalProps> = ({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="theme-selection-title"
-                className={`app-dialog-panel relative max-h-[90dvh] overflow-y-auto my-auto flex w-full max-w-[340px] sm:max-w-md flex-col gap-3 rounded-2xl p-3.5 sm:p-4 animate-in zoom-in-95 duration-200 md:max-w-4xl md:gap-5 md:p-6 [@media(max-height:400px)]:gap-2.5 [@media(max-height:400px)]:p-3 ${
+                className={`app-dialog-panel relative max-h-[90dvh] overflow-y-auto my-auto flex w-full max-w-[340px] sm:max-w-md flex-col gap-3 rounded-2xl p-3.5 sm:p-4 animate-in zoom-in-95 duration-200 md:max-w-2xl md:gap-5 md:p-6 [@media(max-height:400px)]:gap-2.5 [@media(max-height:400px)]:p-3 ${
                     isBento
                         ? 'bg-white text-black border-[3px] border-black shadow-[6px_6px_0px_#000]'
                         : 'bg-[#141210] text-[#f5f3ec] border-[1.5px] border-[#2b2722] shadow-[0_8px_0_#050504]'

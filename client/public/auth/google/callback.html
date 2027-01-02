@@ -125,7 +125,7 @@
     <script>
         try {
             var rawTheme = localStorage.getItem('theme') || sessionStorage.getItem('theme');
-            var savedTheme = rawTheme === 'bento' ? 'bento' : 'dark';
+            var savedTheme = rawTheme === 'dark' ? 'dark' : 'bento';
             document.documentElement.setAttribute('data-theme', savedTheme);
         } catch (e) {}
     </script>

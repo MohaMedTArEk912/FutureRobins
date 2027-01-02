@@ -1,4 +1,3 @@
-import CampusRobin from '../components/CampusRobin'
 import React from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { AmbientBackground } from './AmbientBackground';
@@ -18,7 +17,7 @@ const PageLoader: React.FC = () => {
                         : 'bg-[#f8fafc]'
             }`}
         >
-            <AmbientBackground /><CampusRobin/>
+            <AmbientBackground />
             <div
                 className={`relative z-10 h-9 w-9 rounded-full animate-spin ${
                     isBento
