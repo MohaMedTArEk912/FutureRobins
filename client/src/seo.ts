@@ -5,24 +5,24 @@ export const SOCIAL_IMAGE_HEIGHT = 630;
 
 export const PUBLIC_PAGES = {
     '/': {
-        title: 'Computer Science Quizzes & Coding Practice | Quiz Platform',
-        description: 'Practice computer science and programming on Quiz Platform with interactive quizzes, guided skill tracks, live arenas, and daily coding challenges.'
+        title: 'Programming Quizzes & Coding Challenges | Quiz Platform',
+        description: 'Practice computer science with interactive quizzes and daily coding challenges. Follow a skill track or join a live multiplayer quiz with friends.'
     },
     '/tracks': {
         title: 'Programming Skill Tracks | Quiz Platform',
-        description: 'Explore guided learning paths for programming and computer science on Quiz Platform. Build your skills step by step with quizzes and interactive skill trees.'
+        description: 'Choose a programming topic, follow its skill tree, and check your understanding with quizzes as you complete each step.'
     },
     '/leaderboard': {
         title: 'Global Quiz Leaderboard | Quiz Platform',
-        description: 'See how Quiz Platform learners rank by quiz performance and track your place on the global leaderboard.'
+        description: 'Compare quiz scores and winning streaks with other players and see where you rank on the global leaderboard.'
     },
     '/tournaments': {
         title: 'Live Quiz Tournaments | Quiz Platform',
-        description: 'Browse upcoming and live quiz tournaments on Quiz Platform, compete with other players, and earn rewards.'
+        description: 'Find upcoming programming tournaments, join a live competition, and check the standings as you play.'
     },
     '/live-arena': {
-        title: 'Live Multiplayer Quiz Arena | Quiz Platform',
-        description: 'Host a live quiz on Quiz Platform or join with a room PIN. Play turn-based duels or answer questions at the same time.'
+        title: 'Live Multiplayer Quizzes | Quiz Platform',
+        description: 'Host a quiz or enter a room PIN to play with friends. Take turns answering questions or race to answer at the same time.'
     }
 };
 

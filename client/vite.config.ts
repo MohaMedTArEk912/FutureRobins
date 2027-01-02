@@ -23,7 +23,7 @@ export default defineConfig(({ command, mode }) => ({
         id: '/',
         name: 'Quiz Platform',
         short_name: 'Quiz Platform',
-        description: 'Quiz Platform — Master computer science, guided skill tracks, live arenas, and daily coding challenges.',
+        description: 'Practice programming with quizzes, follow skill tracks, solve daily coding challenges, and play live with friends.',
         theme_color: '#101333',
         background_color: '#101333',
         display: 'standalone',
